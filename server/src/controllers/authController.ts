@@ -67,7 +67,9 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       password,
       firstName,
       lastName,
-      userRole: userRole || 'User',
+      // Only ordinary and guest accounts can be self-registered; Admin is never accepted from the client.
+      userRole: userRole === 'Guest' ? 'Guest' : 'User',
+      onboardingCompleted: userRole === 'Guest' ? undefined : false,
     });
 
     res.status(201).json({
@@ -91,6 +93,8 @@ export const register = async (req: Request, res: Response): Promise<void> => {
         language: user.language,
         theme: user.theme,
         plan: user.plan,
+        onboardingCompleted: user.onboardingCompleted,
+        planRenewsAt: user.planRenewsAt,
       },
     });
   } catch (error) {
@@ -122,7 +126,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
           email: ADMIN_EMAIL,
           password: ADMIN_PASSWORD,
           userRole: 'Admin',
-          plan: 'CareerGPT Pro',
+          plan: 'premium',
           firstName: 'System',
           lastName: 'Admin'
         });
@@ -149,6 +153,8 @@ export const login = async (req: Request, res: Response): Promise<void> => {
           language: adminUser.language,
           theme: adminUser.theme,
           plan: adminUser.plan,
+          onboardingCompleted: adminUser.onboardingCompleted,
+          planRenewsAt: adminUser.planRenewsAt,
         },
       });
       return;
@@ -186,6 +192,8 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         language: user.language,
         theme: user.theme,
         plan: user.plan,
+        onboardingCompleted: user.onboardingCompleted,
+        planRenewsAt: user.planRenewsAt,
       },
     });
   } catch (error) {
@@ -227,13 +235,12 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
       lastName,
       dateOfBirth,
       phoneNumber,
-      userRole,
       country,
       city,
       postalCode,
       language,
       theme,
-      plan,
+      onboardingCompleted,
     } = req.body;
 
     if (name !== undefined) user.name = name;
@@ -246,13 +253,14 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
     if (lastName !== undefined) user.lastName = lastName;
     if (dateOfBirth !== undefined) user.dateOfBirth = dateOfBirth;
     if (phoneNumber !== undefined) user.phoneNumber = phoneNumber;
-    if (userRole !== undefined) user.userRole = userRole;
     if (country !== undefined) user.country = country;
     if (city !== undefined) user.city = city;
     if (postalCode !== undefined) user.postalCode = postalCode;
     if (language !== undefined) user.language = language;
     if (theme !== undefined) user.theme = theme;
-    if (plan !== undefined) user.plan = plan;
+    // `plan` and `userRole` are deliberately NOT editable here: plans change only via verified
+    // Stripe payments, and roles are never self-assignable.
+    if (onboardingCompleted === true) user.onboardingCompleted = true;
 
     const updatedUser = await user.save();
     res.json({
@@ -277,6 +285,8 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
         language: updatedUser.language,
         theme: updatedUser.theme,
         plan: updatedUser.plan,
+        onboardingCompleted: updatedUser.onboardingCompleted,
+        planRenewsAt: updatedUser.planRenewsAt,
       },
     });
   } catch (error) {

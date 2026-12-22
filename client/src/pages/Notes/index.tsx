@@ -3,6 +3,7 @@ import { notesService } from '../../services/notesService';
 import { getRoadmaps } from '../../services/roadmapService';
 import { resumeService } from '../../services/resumeService';
 import { successToast, errorToast } from '../../utils/toast';
+import { isQuotaError } from '../../utils/helpers';
 import AppShell from '../../components/Light/AppShell';
 import { Confirm, Empty, Spinner } from '../../components/Light/ui';
 import { ICONS } from '../../components/Light/icons';
@@ -181,8 +182,7 @@ const Notes: React.FC = () => {
         }
       }
     } catch (err: any) {
-      const msg = err.response?.data?.message || 'Failed to save note';
-      errorToast(msg);
+      if (!isQuotaError(err)) errorToast(err.response?.data?.message || 'Failed to save note');
     } finally {
       setIsSaving(false);
     }

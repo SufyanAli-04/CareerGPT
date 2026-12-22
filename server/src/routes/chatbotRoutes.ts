@@ -9,11 +9,12 @@ import {
   enhancePrompt,
 } from '../controllers/chatbotController';
 import protect from '../middleware/authMiddleware';
+import { enforceQuota } from '../middleware/quota';
 
 const router = Router();
 router.use(protect);
 
-router.post('/message', sendMessage);
+router.post('/message', enforceQuota('chatMessages'), sendMessage);
 router.post('/enhance-prompt', enhancePrompt);
 router.get('/sessions', getSessions);
 router.get('/session/:id', getSession);

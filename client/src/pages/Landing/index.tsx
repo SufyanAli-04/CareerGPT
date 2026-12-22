@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { errorToast } from '../../utils/toast';
 import { useAuth } from '../../context/AuthContext';
+import { PLANS, PLAN_ORDER, PLAN_FEATURES, PLAN_BLURB, PLAN_CTA, PRICING_COPY, DEMO_CHECKOUT_NOTE } from '../../config/plans';
 import './landing.css';
 
 /* ---------- data ---------- */
@@ -80,56 +81,18 @@ const FIXES = [
   { pri: 'low', label: 'Low', title: 'Shorten your summary to three lines', body: 'Recruiters scan. Your strongest material is in your experience section — get them there faster.', pts: '+1 pt' },
 ];
 
-const PLANS = [
-  {
-    name: 'Free',
-    desc: 'For checking one resume against one role.',
-    price: '$0',
-    per: 'forever',
-    features: [
-      'Basic resume scan and score',
-      'Limited ATS keyword suggestions',
-      '3 job matches per week',
-      '2 mock interview sessions per month',
-      'Starter career roadmap view',
-    ],
-    cta: 'Start free',
-    primary: false,
-  },
-  {
-    name: 'Advance',
-    desc: 'Essential AI tools to improve your resume, prepare for interviews, and apply smarter.',
-    price: '$19',
-    per: '/ month',
-    features: [
-      'AI resume score and ATS feedback',
-      'Job role matching suggestions',
-      'Basic mock interview practice',
-      'Career chatbot guidance',
-      'Weekly learning plan generator',
-      'Progress tracking dashboard',
-    ],
-    cta: 'Start with Advance',
-    primary: false,
-  },
-  {
-    name: 'Pro',
-    badge: 'For active job hunts',
-    desc: 'Advanced coaching for job switchers and placement-focused candidates.',
-    price: '$49',
-    per: '/ month',
-    features: [
-      'Everything in Advance',
-      'Advanced interview simulator (tech + HR)',
-      'Role-based skill-gap analysis',
-      'Smart answer feedback and scoring',
-      'Application tracker with insights',
-      'Priority support',
-    ],
-    cta: 'Start with Pro',
-    primary: true,
-  },
-];
+// Prices, quotas and feature lists come from the one shared config (config/plans.ts).
+const PLAN_CARDS = PLAN_ORDER.map((id) => ({
+  id,
+  name: PLANS[id].name,
+  badge: id === 'pro' ? 'MOST POPULAR' : undefined,
+  desc: PLAN_BLURB[id],
+  price: `$${PLANS[id].priceMonthly}`,
+  per: id === 'free' ? 'forever' : '/ month',
+  features: PLAN_FEATURES[id],
+  cta: PLAN_CTA[id],
+  primary: id === 'pro',
+}));
 
 const BENEFITS = [
   { icon: FileCheck2, title: 'See what the ATS sees', body: 'Your resume is parsed the way applicant tracking systems read it, so formatting problems and unreadable sections show up before an employer finds them.' },
@@ -673,11 +636,11 @@ const Landing: React.FC = () => {
           <div className="wrap">
             <div className="sec-head center">
               <p className="kicker">Pricing</p>
-              <h2>Start free. Upgrade if it helps.</h2>
-              <p>No trials that quietly convert, no countdown timers. Cancel in two clicks.</p>
+              <h2>{PRICING_COPY.heading}</h2>
+              <p>{PRICING_COPY.subheading}</p>
             </div>
             <div className="price-grid three">
-              {PLANS.map((p) => (
+              {PLAN_CARDS.map((p) => (
                 <div key={p.name} className={`price-card${p.primary ? ' pro' : ''}`}>
                   <p className="price-name">
                     {p.name}
@@ -685,6 +648,7 @@ const Landing: React.FC = () => {
                   </p>
                   <p className="desc">{p.desc}</p>
                   <div className="price-amt"><b>{p.price}</b><span>{p.per}</span></div>
+                  {p.id === 'pro' && <p className="price-q">{PRICING_COPY.quarterlyNote}</p>}
                   <ul>
                     {p.features.map((f) => (
                       <li key={f}><Check size={16} strokeWidth={2.6} />{f}</li>
@@ -694,7 +658,8 @@ const Landing: React.FC = () => {
                 </div>
               ))}
             </div>
-            <p className="price-note">Prices in USD. Your resume data is never sold, and you can delete it at any time.</p>
+            <p className="price-note">{PRICING_COPY.footnote}</p>
+            <p className="price-note" style={{ marginTop: 6 }}>{DEMO_CHECKOUT_NOTE}. CareerGPT is a portfolio project, so paid plans use Stripe test mode.</p>
           </div>
         </section>
 

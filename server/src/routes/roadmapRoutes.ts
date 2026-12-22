@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { generateRoadmap, getRoadmaps, getRoadmapById, updateStepProgress, updateTaskProgress, deleteRoadmap } from '../controllers/roadmapController';
 import protect from '../middleware/authMiddleware';
+import { enforceQuota } from '../middleware/quota';
 
 const router = Router();
 
 router.use(protect); // All roadmap routes are protected
 
-router.post('/generate', generateRoadmap);
+router.post('/generate', enforceQuota('roadmaps'), generateRoadmap);
 router.get('/', getRoadmaps);
 router.get('/user', getRoadmaps);
 router.get('/:id', getRoadmapById);

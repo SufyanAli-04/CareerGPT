@@ -6,7 +6,7 @@ import { BarRow, Confirm, Empty, Ring, Spinner } from '../../components/Light/ui
 import { ICONS } from '../../components/Light/icons';
 import { jobsService } from '../../services/jobsService';
 import { resumeService } from '../../services/resumeService';
-import { formatDate } from '../../utils/helpers';
+import { formatDate, isQuotaError } from '../../utils/helpers';
 
 interface Suggestion { priority: 'High' | 'Medium' | 'Low'; title: string; detail: string }
 interface AnalysisResult {
@@ -111,6 +111,7 @@ const Resume: React.FC = () => {
       toast.success('Resume analyzed successfully ✅');
       loadPast();
     } catch (err: any) {
+      if (isQuotaError(err)) return;
       const msg = `${err.response?.data?.message || err.message} ${err.response?.data?.error || ''}`.trim();
       toast.error(msg.includes('Invalid Resume') ? 'Invalid resume. Only resumes are supported.' : `Error: ${msg}`);
     } finally {

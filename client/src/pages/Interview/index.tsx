@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import { interviewService } from '../../services/interviewService';
 import type { Interview as IInterview } from '../../services/interviewService';
 import { resumeService } from '../../services/resumeService';
+import { isQuotaError } from '../../utils/helpers';
 import AppShell from '../../components/Light/AppShell';
 import { Confirm, Empty, Ring, Spinner } from '../../components/Light/ui';
 import { ICONS } from '../../components/Light/icons';
@@ -293,7 +294,7 @@ const InterviewPage: React.FC = () => {
         toast.success('Interview started ✅');
       }
     } catch (err) {
-      toast.error('Failed to generate interview questions.');
+      if (!isQuotaError(err)) toast.error('Failed to generate interview questions.');
     } finally {
       setIsGenerating(false);
     }

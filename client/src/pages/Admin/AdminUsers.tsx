@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { normalizePlan, planName } from '../../config/plans';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { 
@@ -178,13 +179,13 @@ const AdminUsers: React.FC = () => {
 
                       <td className="py-4 px-6">
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                          u.plan === 'CareerGPT Pro' 
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' 
-                            : u.plan === 'CareerGPT Advance'
+                          normalizePlan(u.plan) === 'premium'
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                            : normalizePlan(u.plan) === 'pro'
                               ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
                               : 'bg-white/5 text-gray-400 border border-white/5'
                         }`}>
-                          {u.plan}
+                          {planName(u.plan)}
                         </span>
                       </td>
 

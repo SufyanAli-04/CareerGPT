@@ -19,6 +19,8 @@ export interface User {
   language?: string;
   theme?: string;
   plan?: string;
+  onboardingCompleted?: boolean;
+  planRenewsAt?: string;
 }
 
 export interface AuthState {

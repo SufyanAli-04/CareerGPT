@@ -1,3 +1,4 @@
+import { DB_VALUES, PLANS } from '../config/plans';
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
 import User from '../models/User';
@@ -29,16 +30,16 @@ export const getDashboardStats = async (req: AuthRequest, res: Response): Promis
     ] = await Promise.all([
       User.countDocuments(),
       User.countDocuments({ updatedAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }),
-      User.countDocuments({ plan: { $in: ['CareerGPT Advance', 'CareerGPT Pro'] } }),
+      User.countDocuments({ plan: { $in: [...DB_VALUES.pro, ...DB_VALUES.premium] } }),
       Resume.countDocuments(),
       Interview.countDocuments(),
       Roadmap.countDocuments(),
     ]);
 
     // Calculate revenue estimate
-    const advanceUsers = await User.countDocuments({ plan: 'CareerGPT Advance' });
-    const proUsers = await User.countDocuments({ plan: 'CareerGPT Pro' });
-    const totalRevenue = (advanceUsers * 19) + (proUsers * 49);
+    const proUsers = await User.countDocuments({ plan: { $in: DB_VALUES.pro } });
+    const premiumPlanUsers = await User.countDocuments({ plan: { $in: DB_VALUES.premium } });
+    const totalRevenue = (proUsers * PLANS.pro.priceMonthly) + (premiumPlanUsers * PLANS.premium.priceMonthly);
 
     res.json({
       success: true,

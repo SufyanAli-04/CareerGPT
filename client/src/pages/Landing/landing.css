@@ -299,6 +299,7 @@
 .lp .price-card li{display:flex;gap:10px;align-items:flex-start}
 .lp .price-card li svg{flex:none;margin-top:3px;color:var(--accent)}
 .lp .price-card .btn{width:100%}
+.lp .price-q{margin:-14px 0 18px;font-size:13.5px;font-weight:600;color:var(--green-d,#095349)}
 .lp .price-note{text-align:center;color:var(--muted);font-size:13.5px;margin-top:22px}
 
 

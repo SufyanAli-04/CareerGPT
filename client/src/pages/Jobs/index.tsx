@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { jobsService, type JobMatchResult, type ResumeJobProfile } from '../../services/jobsService';
 import { errorToast, successToast, warningToast } from '../../utils/toast';
+import { isQuotaError } from '../../utils/helpers';
 import { useAuth } from '../../context/AuthContext';
 import AppShell from '../../components/Light/AppShell';
 import { Empty, Spinner } from '../../components/Light/ui';
@@ -124,6 +125,7 @@ const Jobs: React.FC = () => {
       }
     } catch (error: any) {
       setResults([]);
+      if (isQuotaError(error)) { setHasSearched(false); return; }
       const message = error?.response?.data?.message || 'Failed to match jobs. Please try again.';
       setErrorMessage(message);
       errorToast(message, 'jobs-match-error');

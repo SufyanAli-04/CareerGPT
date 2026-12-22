@@ -4,7 +4,7 @@ import { toast } from 'react-toastify';
 import { chatbotService } from '../../services/chatbotService';
 import type { ChatMessage, ChatSession } from '../../services/chatbotService';
 import { useAuth } from '../../context/AuthContext';
-import { extractInitials } from '../../utils/helpers';
+import { extractInitials, isQuotaError } from '../../utils/helpers';
 import AppShell from '../../components/Light/AppShell';
 import { Confirm } from '../../components/Light/ui';
 
@@ -304,8 +304,8 @@ const AIMentorChat: React.FC = () => {
         loadSessions(); 
       }
       setMessages(p => { setNewIdx(p.length); return [...p, { role: 'assistant', content: reply }]; });
-    } catch {
-      toast.error('Error generating response');
+    } catch (err) {
+      if (!isQuotaError(err)) toast.error('Error generating response');
       setMessages(p => p.filter(m => m !== userMsg));
       setInput(msg);
     } finally {

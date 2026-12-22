@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLightPage } from '../../hooks/useLightPage';
-import SideNav, { PLAN_LABEL } from './SideNav';
-export { PLAN_LABEL };
+import SideNav from './SideNav';
 import '../../styles/inner.css';
 
 const GUEST_BLOCKED = ['/chatbot', '/interview', '/roadmap', '/notes', '/how-it-works'];

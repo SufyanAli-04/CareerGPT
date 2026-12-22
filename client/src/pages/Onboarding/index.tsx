@@ -6,6 +6,7 @@ import { authService } from '../../services/authService';
 import { stripeService } from '../../services/stripeService';
 import { useLightPage } from '../../hooks/useLightPage';
 import { Banner, Wordmark } from '../../components/Light';
+import { PLANS, PLAN_ORDER, PLAN_FEATURES, PLAN_CTA, PRICING_COPY, DEMO_CHECKOUT_NOTE, type PlanId } from '../../config/plans';
 import '../../styles/theme.css';
 
 type Step = 'about' | 'plan';
@@ -13,11 +14,12 @@ type Step = 'about' | 'plan';
 const LEVELS = ['Student', 'Fresh graduate', '1–3 years', '3–7 years', '7+ years', 'Switching careers'];
 const GOALS = ['First job', 'Switching roles', 'Interview prep', 'Remote work'];
 
-const PLANS = [
-  { key: 'Free Tier', name: 'Free', price: '$0', per: ' / forever', features: ['1 resume analysis', 'ATS match score', 'Missing-keyword list'], cta: 'Start free', featured: true },
-  { key: 'CareerGPT Advance', name: 'Advance', price: '$19', per: ' / month', features: ['Unlimited analyses', 'Job matcher', 'Career roadmap'], cta: 'Choose Advance' },
-  { key: 'CareerGPT Pro', name: 'Pro', price: '$49', per: ' / month', features: ['Everything in Advance', 'Mock interviews', 'Priority support'], cta: 'Choose Pro' },
-];
+// Same prices and quotas as every other pricing surface: see config/plans.ts.
+const COMPACT_FEATURES: Record<PlanId, string[]> = {
+  free: PLAN_FEATURES.free.slice(0, 3),
+  pro: PLAN_FEATURES.pro.slice(0, 4),
+  premium: PLAN_FEATURES.premium,
+};
 
 const Check = () => (
   <svg width="13" height="13" viewBox="0 0 12 12" fill="none"><path d="M2 6.5 4.8 9 10 3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -90,24 +92,27 @@ const Onboarding: React.FC = () => {
 
   const goBack = () => { setDir(-1); setStep('about'); };
 
-  const choosePlan = async (key: string) => {
+  const choosePlan = async (key: PlanId) => {
     if (pending) return;
     setError('');
     setPending(key);
     try {
-      if (key === 'Free Tier') {
-        const res = await authService.updateProfile({ plan: 'Free Tier' });
-        if (res.data?.user) updateUser(res.data.user);
-        sessionStorage.removeItem('just_signed_up');
+      // Onboarding is finished the moment a plan is chosen, so it never shows again
+      // (even if the user abandons checkout and comes back later).
+      const res = await authService.updateProfile({ onboardingCompleted: true });
+      if (res.data?.user) updateUser(res.data.user);
+      sessionStorage.removeItem('just_signed_up');
+
+      if (key === 'free') {
         navigate('/dashboard', { replace: true });
-      } else {
-        const res = await stripeService.createCheckoutSession(key);
-        if (res.data?.url) {
-          window.location.href = res.data.url;
-          return;
-        }
-        throw new Error('No checkout URL');
+        return;
       }
+      const co = await stripeService.createCheckoutSession(key, 'monthly');
+      if (co.data?.url) {
+        window.location.href = co.data.url;
+        return;
+      }
+      throw new Error('No checkout URL');
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Could not start that plan. Try again, or pick the free plan and upgrade later.');
       setPending(null);
@@ -177,25 +182,31 @@ const Onboarding: React.FC = () => {
                 <motion.div key="plan" ref={panelRef} custom={dir} variants={variants} initial="enter" animate="center" exit="exit" transition={{ ...t, duration: reduce ? 0 : 0.3 }}>
                   <button className="back-step" onClick={goBack} disabled={!!pending}>← Back</button>
                   <h2 tabIndex={-1} ref={headingRef}>Choose your plan</h2>
-                  <p className="sub">Start free. Upgrade only if you need more analyses. No card needed for the free plan.</p>
+                  <p className="sub">Start free with 2 resume analyses a month. Upgrade when your job search gets serious. No card needed for the free plan.</p>
                   {error && <Banner kind="error">{error}</Banner>}
                   <div className="plans">
-                    {PLANS.map((p) => (
-                      <div className={`plan${p.featured ? ' featured' : ''}`} key={p.key}>
-                        {p.featured && <span className="tag">Start here</span>}
-                        <span className="pname" style={p.featured ? undefined : { marginTop: 27 }}>{p.name}</span>
-                        <span className="price">{p.price}<span>{p.per}</span></span>
-                        <ul>{p.features.map((f) => <li key={f}>{f}</li>)}</ul>
-                        <button
-                          className={`btn ${p.featured ? 'btn-primary' : 'btn-outline'}`}
-                          style={{ width: '100%' }}
-                          disabled={!!pending}
-                          onClick={() => choosePlan(p.key)}
-                        >
-                          {pending === p.key ? <><span className="spinner" aria-hidden="true" />Working…</> : p.cta}
-                        </button>
-                      </div>
-                    ))}
+                    {PLAN_ORDER.map((id) => {
+                      const p = PLANS[id];
+                      const featured = id === 'pro';
+                      return (
+                        <div className={`plan${featured ? ' featured' : ''}`} key={id}>
+                          {featured && <span className="tag">Most popular</span>}
+                          <span className="pname" style={featured ? undefined : { marginTop: 27 }}>{p.name}</span>
+                          <span className="price">${p.priceMonthly}<span>{id === 'free' ? ' / forever' : ' / month'}</span></span>
+                          {id === 'pro' && <span style={{ display: 'block', fontSize: 12.5, color: 'var(--teal-dark)', fontWeight: 600, margin: '-2px 0 8px' }}>{PRICING_COPY.quarterlyNote}</span>}
+                          <ul>{COMPACT_FEATURES[id].map((f) => <li key={f}>{f}</li>)}</ul>
+                          <button
+                            className={`btn ${featured ? 'btn-primary' : 'btn-outline'}`}
+                            style={{ width: '100%' }}
+                            disabled={!!pending}
+                            onClick={() => choosePlan(id)}
+                          >
+                            {pending === id ? <><span className="spinner" aria-hidden="true" />Working…</> : PLAN_CTA[id]}
+                          </button>
+                          {id !== 'free' && <span style={{ display: 'block', textAlign: 'center', fontSize: 11.5, color: 'var(--muted)', marginTop: 8 }}>{DEMO_CHECKOUT_NOTE}</span>}
+                        </div>
+                      );
+                    })}
                   </div>
                   <p className="plan-note">Free takes you to your dashboard. Paid plans open secure checkout. You can change or cancel anytime in Settings.</p>
                 </motion.div>

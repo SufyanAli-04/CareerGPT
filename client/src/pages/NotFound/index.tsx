@@ -11,9 +11,21 @@ const NotFound: React.FC = () => {
     return () => root.classList.remove('lp-active', 'ip-active');
   }, []);
   return (
-    <div className="ip" style={{ minHeight: '100vh', background: 'var(--cream)', display: 'grid', placeItems: 'center' }}>
+    <div className="ip" style={{ minHeight: '100vh', background: 'var(--cream)', display: 'grid', gridTemplateRows: 'auto 1fr', placeItems: 'center' }}>
+      <div className="pub-nav" style={{ width: '100%', alignSelf: 'start' }}>
+        <Link className="wordmark" to="/"><span className="mark">C</span>CareerGPT</Link>
+        <div className="spacer" />
+        {isAuthenticated ? (
+          <Link className="btn small" to="/dashboard">Dashboard</Link>
+        ) : (
+          <>
+            <Link className="btn ghost small" to="/login">Sign in</Link>
+            <Link className="btn small" to="/signup">Get started</Link>
+          </>
+        )}
+      </div>
       <div className="notfound">
-        <div className="wordmark" style={{ justifyContent: 'center', marginBottom: 36 }}><span className="mark">C</span>CareerGPT</div>
+        
         <div className="code">404</div>
         <h2>This page doesn't exist</h2>
         <p>The link may be old, or the address has a typo. Your account and everything in it are fine.</p>

@@ -6,7 +6,7 @@ import PageLoader from '../components/Common/PageLoader';
 
 const ProtectedRoute: React.FC = () => {
   const location = useLocation();
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, user } = useAuth();
 
   // Remember whether this visit was ever signed in, so that signing out
   // (authenticated -> not authenticated) doesn't read as "you forgot to log in".
@@ -32,6 +32,12 @@ const ProtectedRoute: React.FC = () => {
         state={wasAuthenticated.current ? { signedOut: true } : { from: location }}
       />
     );
+  }
+
+  // A brand-new account must finish onboarding (About you -> Plan) before using the app.
+  // Only an explicit `false` forces it, so existing accounts are never sent back through it.
+  if (user?.onboardingCompleted === false && location.pathname !== '/onboarding') {
+    return <Navigate to="/onboarding" replace />;
   }
 
   return <Outlet />;

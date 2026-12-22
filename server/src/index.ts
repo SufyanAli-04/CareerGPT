@@ -14,6 +14,8 @@ import roadmapRoutes from './routes/roadmapRoutes';
 import notesRoutes from './routes/notesRoutes';
 import jobsRoutes from './routes/jobsRoutes';
 import stripeRoutes from './routes/stripeRoutes';
+import usageRoutes from './routes/usageRoutes';
+import { stripeWebhook } from './controllers/stripeController';
 import adminRoutes from './routes/adminRoutes';
 import bookingRoutes from './routes/bookingRoutes';
 
@@ -60,6 +62,8 @@ app.use(
     credentials: true,
   })
 );
+// Stripe needs the exact raw bytes to verify its signature, so this goes BEFORE express.json().
+app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhook);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 if (env.NODE_ENV === 'development') app.use(morgan('dev'));
@@ -78,6 +82,7 @@ app.use('/api/roadmap', roadmapRoutes);
 app.use('/api/notes', notesRoutes);
 app.use('/api/jobs', jobsRoutes);
 app.use('/api/stripe', stripeRoutes);
+app.use('/api/usage', usageRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/bookings', bookingRoutes);
 

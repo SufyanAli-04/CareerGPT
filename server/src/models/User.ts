@@ -1,5 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { normalizePlan } from '../config/plans';
 
 export interface IUser extends Document {
   name: string;
@@ -22,6 +23,20 @@ export interface IUser extends Document {
   theme?: string;
   plan?: string;
   suspended?: boolean;
+  onboardingCompleted?: boolean;
+  planStartedAt?: Date;
+  planRenewsAt?: Date;
+  planCancelAtPeriodEnd?: boolean;
+  paymentFailedAt?: Date;
+  stripeCustomerId?: string;
+  stripeSubscriptionId?: string;
+  usage?: {
+    periodStart?: Date;
+    resumeAnalyses?: number;
+    jobMatches?: number;
+    chatMessages?: number;
+    interviewSessions?: number;
+  };
   createdAt: Date;
   matchPassword(enteredPassword: string): Promise<boolean>;
 }
@@ -46,10 +61,26 @@ const UserSchema = new Schema<IUser>(
     postalCode: { type: String, default: '' },
     language: { type: String, default: 'English' },
     theme: { type: String, default: 'Dark' },
-    plan: { type: String, default: 'Free Tier' },
+    // Stored as 'free' | 'pro' | 'premium'. Legacy values from older accounts are mapped on read.
+    plan: { type: String, default: 'free', get: (v: string) => normalizePlan(v) },
     suspended: { type: Boolean, default: false },
+    // undefined for accounts created before onboarding existed (treated as completed).
+    onboardingCompleted: { type: Boolean },
+    planStartedAt: { type: Date },
+    planRenewsAt: { type: Date },
+    planCancelAtPeriodEnd: { type: Boolean, default: false },
+    paymentFailedAt: { type: Date },
+    stripeCustomerId: { type: String },
+    stripeSubscriptionId: { type: String },
+    usage: {
+      periodStart: { type: Date },
+      resumeAnalyses: { type: Number, default: 0 },
+      jobMatches: { type: Number, default: 0 },
+      chatMessages: { type: Number, default: 0 },
+      interviewSessions: { type: Number, default: 0 },
+    },
   },
-  { timestamps: true }
+  { timestamps: true, toJSON: { getters: true }, toObject: { getters: true } }
 );
 
 // Hash password before save

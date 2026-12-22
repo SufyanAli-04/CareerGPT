@@ -30,3 +30,6 @@ export const parseJsonSafe = <T>(raw: string, fallback: T): T => {
     return fallback;
   }
 };
+
+/** True when the API rejected a request because a plan limit was reached (the upgrade modal handles it). */
+export const isQuotaError = (err: any): boolean => err?.response?.data?.code === 'QUOTA_EXCEEDED';

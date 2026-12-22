@@ -10,6 +10,7 @@ import {
 import { resumeService } from '../../services/resumeService';
 import { interviewService } from '../../services/interviewService';
 import { successToast, errorToast } from '../../utils/toast';
+import { isQuotaError } from '../../utils/helpers';
 import AppShell from '../../components/Light/AppShell';
 import { Confirm, Empty, Spinner } from '../../components/Light/ui';
 import { ICONS } from '../../components/Light/icons';
@@ -116,8 +117,7 @@ const Roadmap: React.FC = () => {
       setExpandedSteps([]);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
-      const msg = err.response?.data?.message || 'Failed to generate roadmap. Please try again.';
-      errorToast(msg);
+      if (!isQuotaError(err)) errorToast(err.response?.data?.message || 'Failed to generate roadmap. Please try again.');
     } finally {
       if (interval) clearInterval(interval);
       setIsGenerating(false);
@@ -292,7 +292,7 @@ const Roadmap: React.FC = () => {
             })}
           </div>
 
-          {roadmaps.length > 1 && (
+          {roadmaps.length > 0 && (
             <div className="card" style={{ marginTop: 6 }}>
               <h3>Your roadmaps</h3>
               <div className="list-rows" style={{ marginTop: 8 }}>

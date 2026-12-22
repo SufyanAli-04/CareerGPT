@@ -17,6 +17,7 @@ import HelpCenter from './pages/HelpCenter';
 import BookSession from './pages/BookSession';
 import Pricing from './pages/Pricing';
 import NotFound from './pages/NotFound';
+import UpgradeModal from './components/Light/UpgradeModal';
 
 // ─── App Routes ───────────────────────────────────────────────────────────────
 const AppRoutes: React.FC = () => {
@@ -59,6 +60,7 @@ const App: React.FC = () => {
     <BrowserRouter>
       <AuthProvider>
         <AppRoutes />
+        <UpgradeModal />
         <ToastContainer
           position="top-right"
           autoClose={3000}

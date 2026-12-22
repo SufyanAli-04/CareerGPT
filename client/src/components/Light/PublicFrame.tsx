@@ -24,7 +24,7 @@ const PublicFrame: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         </nav>
         <div className="spacer" />
         {isAuthenticated ? (
-          <Link className="btn small" to="/dashboard">Go to dashboard</Link>
+          <Link className="btn small" to="/dashboard">Dashboard</Link>
         ) : (
           <>
             <Link className="btn ghost small" to="/login">Sign in</Link>

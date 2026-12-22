@@ -2,6 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { extractInitials } from '../../utils/helpers';
+import { planLabel } from '../../config/plans';
 import { ICONS } from './icons';
 import { Link } from 'react-router-dom';
 import '../../styles/sidenav.css';
@@ -26,11 +27,6 @@ const ADMIN: Item[] = [
   { label: 'Session Bookings', to: '/admin/bookings', icon: ICONS.calendar },
 ];
 
-export const PLAN_LABEL: Record<string, string> = {
-  'Free Tier': 'Free plan',
-  'CareerGPT Advance': 'Advance plan',
-  'CareerGPT Pro': 'Pro plan',
-};
 
 const NavItem: React.FC<Item & { onNavigate?: () => void }> = ({ label, to, icon, onNavigate }) => (
   <NavLink to={to} end onClick={onNavigate} className={({ isActive }) => `sn-item${isActive ? ' active' : ''}`}>
@@ -68,7 +64,7 @@ const SideNav: React.FC<{ onLogout: () => void; onNavigate?: () => void; open?: 
         <span className="sn-avatar">
           {user?.avatar ? <img src={user.avatar} alt="" /> : user ? extractInitials(user.name) : '?'}
         </span>
-        <span className="sn-who"><b>{user?.name || 'Account'}</b><span>{PLAN_LABEL[user?.plan || ''] || user?.email}</span></span>
+        <span className="sn-who" title={user?.email}><b>{user?.name || 'Account'}</b><span>{user?.plan ? planLabel(user.plan) : user?.email}</span></span>
       </div>
       <button type="button" className="sn-logout" onClick={onLogout}>{ICONS.logout}<span>Log out</span></button>
     </aside>

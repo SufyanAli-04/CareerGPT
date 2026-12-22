@@ -9,6 +9,8 @@ import { ICONS } from '../../components/Light/icons';
 import { TOOLS } from '../../components/Light/SideNav';
 import NotificationBell from '../../components/Light/NotificationBell';
 import { SampleReport } from '../../components/Light';
+import { usageService, type UsageResponse } from '../../services/usageService';
+import { PLANS, normalizePlan } from '../../config/plans';
 
 const getRelativeTime = (dateString: string) => {
   const diffMs = Date.now() - new Date(dateString).getTime();
@@ -48,6 +50,7 @@ const DashboardContent: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [selectedResume, setSelectedResume] = useState<any | null>(null);
   const [query, setQuery] = useState('');
+  const [usage, setUsage] = useState<UsageResponse | null>(null);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -56,6 +59,8 @@ const DashboardContent: React.FC = () => {
           resumeService.getAll(),
           getRoadmaps(),
         ]);
+        // Usage is a nice-to-have: if it fails, the dashboard still renders with the plan's default limit.
+        usageService.get().then((r) => setUsage(r.data)).catch(() => undefined);
         if (resResume.data && resResume.data.resumes) {
           setResumes(resResume.data.resumes);
         }
@@ -73,10 +78,11 @@ const DashboardContent: React.FC = () => {
 
   // Compute stats
   const cvCount = resumes.length;
-  const analyzedCount = resumes.filter((r) => r.aiAnalysis).length;
-
-  const planLimit = user?.plan === 'CareerGPT Pro' ? 100 : user?.plan === 'CareerGPT Advance' ? 20 : 4;
-  const limitText = String(planLimit);
+  // Resume analyses used this billing month, against the plan's limit (from the server, not guessed here).
+  const analyzedCount = usage?.usage.resumeAnalyses.used ?? 0;
+  const planLimit: number | null = usage ? usage.usage.resumeAnalyses.limit : PLANS[normalizePlan(user?.plan)].quotas.resumeAnalyses;
+  const planLimitFinite = typeof planLimit === 'number' && Number.isFinite(planLimit) ? planLimit : null;
+  const limitText = planLimitFinite === null ? 'unlimited' : String(planLimitFinite);
 
   // Dynamic calculations for badge info & positive/negative/neutral colors
   // 1. CVs Uploaded change badge (new uploads in the last 7 days)
@@ -86,8 +92,8 @@ const DashboardContent: React.FC = () => {
   const cvChangeText = uploadedThisWeek > 0 ? `+${uploadedThisWeek} this week` : '0 new';
 
   // 2. Analyzed usage level color indicator (red when limit is reached/full, green when safe)
-  const usagePercentage = planLimit > 0 ? Math.round((analyzedCount / planLimit) * 100) : 0;
-  const analyzedChangeText = `${usagePercentage}% used`;
+  const usagePercentage = planLimitFinite ? Math.round((analyzedCount / planLimitFinite) * 100) : 0;
+  const analyzedChangeText = planLimitFinite ? `${usagePercentage}% used` : 'No cap';
   let analyzedChangeColor: 'green' | 'yellow' | 'red' = 'green';
   if (usagePercentage >= 100) {
     analyzedChangeColor = 'red';
@@ -210,8 +216,8 @@ const DashboardContent: React.FC = () => {
 
           <div className="card">
             <div className="card-head">
-              <div><h3>Uploaded CVs</h3><p className="card-sub">{loading ? '…' : `${cvCount} of ${limitText} used on your plan`}</p></div>
-              {cvRecords.length < planLimit && <button className="card-link" onClick={() => navigate('/resume')}>+ Upload CV</button>}
+              <div><h3>Uploaded CVs</h3><p className="card-sub">{loading ? '…' : `${cvCount} uploaded · ${analyzedCount} of ${limitText} analyses used this month`}</p></div>
+              <button className="card-link" onClick={() => navigate('/resume')}>+ Upload CV</button>
             </div>
             {cvRecords.length ? (
               <div className="cv-list">

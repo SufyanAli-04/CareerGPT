@@ -51,6 +51,12 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    // Plan limit reached: open the upgrade modal (the component's own catch should stay quiet).
+    if (error.response.data?.code === 'QUOTA_EXCEEDED') {
+      window.dispatchEvent(new CustomEvent('careergpt:quota-exceeded', { detail: error.response.data }));
+      return Promise.reject(error);
+    }
+
     // For other errors, let the component handle them
     return Promise.reject(error);
   }

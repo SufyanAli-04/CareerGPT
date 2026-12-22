@@ -5,17 +5,22 @@ import { useAuth } from '../../context/AuthContext';
 import { authService } from '../../services/authService';
 import { resumeService } from '../../services/resumeService';
 import { extractInitials } from '../../utils/helpers';
-import AppShell, { PLAN_LABEL } from '../../components/Light/AppShell';
+import AppShell from '../../components/Light/AppShell';
 import { Spinner } from '../../components/Light/ui';
+import { usageService, type UsageResponse } from '../../services/usageService';
+import { stripeService } from '../../services/stripeService';
+import { PLANS, DEMO_CHECKOUT_NOTE, normalizePlan, type QuotaKey } from '../../config/plans';
 
 const EXPERIENCE = ['Student / fresh graduate', '1-2 years', '3-5 years', '5+ years'];
 const GOALS = ['First job', 'Remote work', 'Interview prep', 'Career switch', 'Promotion'];
 
-const PLAN_INFO: Record<string, { price: string; text: string; cv: string }> = {
-  'Free Tier': { price: '$0', cv: '4 resume analyses', text: 'Basic job matches and roadmaps. No card on file, nothing to cancel.' },
-  'CareerGPT Advance': { price: '$19', cv: '20 resume analyses', text: 'More analyses, deeper job matching and full interview practice.' },
-  'CareerGPT Pro': { price: '$49', cv: '100 resume analyses', text: 'Everything in Advance with priority support.' },
+const USAGE_ROWS: QuotaKey[] = ['resumeAnalyses', 'jobMatches', 'chatMessages', 'interviewSessions', 'roadmaps', 'notes'];
+const USAGE_NAME: Record<QuotaKey, string> = {
+  resumeAnalyses: 'Resume analyses', jobMatches: 'Job matches', chatMessages: 'Chatbot messages',
+  interviewSessions: 'Interview sessions', roadmaps: 'Roadmaps', notes: 'Saved notes',
 };
+const fmtDate = (d?: string | null) =>
+  d ? new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '';
 
 const Profile: React.FC = () => {
   const { user, updateUser } = useAuth();
@@ -107,8 +112,26 @@ const Profile: React.FC = () => {
     persistSkills([...skills, v]);
   };
 
-  const plan = user?.plan || 'Free Tier';
-  const info = PLAN_INFO[plan] || PLAN_INFO['Free Tier'];
+  const plan = normalizePlan(user?.plan);
+  const cfg = PLANS[plan];
+  const [usage, setUsage] = useState<UsageResponse | null>(null);
+  const [usageError, setUsageError] = useState(false);
+  const [portalBusy, setPortalBusy] = useState(false);
+  useEffect(() => {
+    if (!isSettings) return;
+    usageService.get().then((r) => setUsage(r.data)).catch(() => setUsageError(true));
+  }, [isSettings]);
+  const openPortal = async () => {
+    setPortalBusy(true);
+    try {
+      const r = await stripeService.createPortalSession();
+      if (r.data?.url) { window.location.href = r.data.url; return; }
+      throw new Error('No portal URL');
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message || 'Could not open billing. Please try again.');
+      setPortalBusy(false);
+    }
+  };
   const place = [user?.city, user?.country].filter(Boolean).join(', ');
   const avatar = user?.avatar ? <img src={user.avatar} alt="Your profile" /> : (user ? extractInitials(user.name) : '');
 
@@ -121,20 +144,64 @@ const Profile: React.FC = () => {
             <div style={{ flex: 1, minWidth: 230 }}>
               <div className="row-between" style={{ justifyContent: 'flex-start', gap: 11 }}>
                 <h3 style={{ margin: 0 }}>Subscription</h3>
-                <span className="plan-badge">{(PLAN_LABEL[plan] || 'Free plan').toUpperCase()}</span>
+                <span className="plan-badge">{cfg.name.toUpperCase()}</span>
               </div>
-              <p className="hint" style={{ marginTop: 7 }}>{info.price === '$0' ? 'You are on the free plan.' : `${info.price} per month.`} Includes {info.cv}. {info.text}</p>
+              <p className="hint" style={{ marginTop: 7 }}>
+                {plan === 'free'
+                  ? 'Free plan, $0 forever. No card on file, nothing to cancel.'
+                  : `${cfg.name} plan, $${cfg.priceMonthly} per month.`}
+                {plan !== 'free' && usage?.planRenewsAt && (
+                  <> {usage.planCancelAtPeriodEnd
+                    ? `Cancelled. You keep ${cfg.name} until ${fmtDate(usage.planRenewsAt)}.`
+                    : `Renews on ${fmtDate(usage.planRenewsAt)}.`}</>
+                )}
+              </p>
+              <p className="hint" style={{ marginTop: 6 }}>{DEMO_CHECKOUT_NOTE}.</p>
+              {usage?.paymentFailed && (
+                <p className="hint" style={{ marginTop: 8, color: '#a3321f', fontWeight: 600 }}>
+                  Your last payment failed. Update your card in billing to keep {cfg.name}, or it will move to Free.
+                </p>
+              )}
             </div>
-            {plan === 'CareerGPT Pro' ? <span className="chip ok">Highest plan active</span> : <button className="btn" type="button" onClick={() => navigate('/pricing')}>{plan === 'CareerGPT Advance' ? 'Upgrade to Pro' : 'See plans'}</button>}
+            {plan === 'free' && <button className="btn" type="button" onClick={() => navigate('/pricing')}>Upgrade to Pro</button>}
+            {plan === 'pro' && (
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <button className="btn ghost" type="button" onClick={openPortal} disabled={portalBusy}>{portalBusy && <Spinner />}Manage or cancel</button>
+                <button className="btn" type="button" onClick={() => navigate('/pricing')}>Go Premium</button>
+              </div>
+            )}
+            {plan === 'premium' && (
+              <button className="btn ghost" type="button" onClick={openPortal} disabled={portalBusy}>{portalBusy && <Spinner />}Manage or cancel</button>
+            )}
+          </div>
+          <div className="card">
+            <h3>Usage</h3>
+            <p className="hint" style={{ marginBottom: 12 }}>
+              {plan === 'free' ? 'Monthly limits reset on your signup date.' : 'Monthly limits reset each billing month.'}
+              {usage?.periodEnd && <> Next reset: {fmtDate(usage.periodEnd)}.</>}
+            </p>
+            {usageError && <p className="hint">Usage couldn't be loaded right now.</p>}
+            {!usage && !usageError && <p className="hint">Loading usage…</p>}
+            {usage && USAGE_ROWS.map((k) => {
+              const u = usage.usage[k];
+              const unlimited = u.limit === null;
+              const pct = unlimited || !u.limit ? 0 : Math.min(100, Math.round((u.used / u.limit) * 100));
+              return (
+                <div className="set-row usage-row" key={k}>
+                  <div className="row-between"><b>{USAGE_NAME[k]}</b><em>{unlimited ? `${u.used} used · unlimited` : `${u.used} of ${u.limit}`}</em></div>
+                  {!unlimited && <div className="usage-bar"><i style={{ width: `${pct}%` }} /></div>}
+                </div>
+              );
+            })}
           </div>
           <div className="card">
             <h3>Account</h3>
-            <div className="set-row"><div className="grow"><b>Email</b><span>{user?.email}</span></div></div>
-            <div className="set-row"><div className="grow"><b>Name</b><span>{user?.name}</span></div><button className="btn ghost small" type="button" onClick={() => navigate('/profile')}>Edit in profile</button></div>
+            <div className="set-row"><div className="grow"><b>Email</b><span className="wrap-any" title={user?.email}>{user?.email}</span></div></div>
+            <div className="set-row"><div className="grow"><b>Name</b><span className="wrap-any" title={user?.name}>{user?.name}</span></div><button className="btn ghost small" type="button" onClick={() => navigate('/profile')}>Edit in profile</button></div>
           </div>
           <div className="card">
-            <h3>Password &amp; account deletion</h3>
-            <p className="hint">Changing your password and deleting your account aren't available in the app yet. If you need either, email us and we'll do it for you.</p>
+            <h3>Support</h3>
+            <p className="hint">Need help? Email us and we'll reply within 2 business days. Changing your password or deleting your account isn't available in the app yet, so email us for either and we'll do it for you.</p>
             <a className="btn ghost" style={{ marginTop: 14 }} href="mailto:admin@careergpt.ai?subject=CareerGPT%20account%20request">Email us</a>
           </div>
         </div>
@@ -166,7 +233,7 @@ const Profile: React.FC = () => {
               <div className="grid2">
                 <div className="field"><label htmlFor="pf-first">First name</label><input className="input" id="pf-first" value={form.firstName} onChange={set('firstName')} /></div>
                 <div className="field"><label htmlFor="pf-last">Last name</label><input className="input" id="pf-last" value={form.lastName} onChange={set('lastName')} /></div>
-                <div className="field"><label htmlFor="pf-email">Email</label><input className="input" id="pf-email" value={user?.email || ''} readOnly /></div>
+                <div className="field"><label htmlFor="pf-email">Email</label><input className="input" id="pf-email" value={user?.email || ''} title={user?.email} readOnly /></div>
                 <div className="field"><label htmlFor="pf-phone">Phone <span className="opt">(optional)</span></label><input className="input" id="pf-phone" value={form.phoneNumber} onChange={set('phoneNumber')} /></div>
                 <div className="field"><label htmlFor="pf-country">Country</label><input className="input" id="pf-country" value={form.country} onChange={set('country')} /></div>
                 <div className="field"><label htmlFor="pf-city">City</label><input className="input" id="pf-city" value={form.city} onChange={set('city')} /></div>

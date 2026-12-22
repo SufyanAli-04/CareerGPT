@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useLightPage } from '../../hooks/useLightPage';
+import { useAuth } from '../../context/AuthContext';
 import { Wordmark } from './index';
 import '../../styles/theme.css';
 
@@ -24,13 +25,19 @@ interface Props {
 
 const LegalLayout: React.FC<Props> = ({ eyebrow, title, intro, sections, current, footerLabel, children }) => {
   useLightPage();
+  const { isAuthenticated } = useAuth();
   const next = POLICIES.find((p) => p.to !== current);
   return (
     <div className="ct">
       <header className="legal-head">
         <div className="legal-head-in">
           <Wordmark />
-          <Link className="back" to="/">← Back to home</Link>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+            <Link className="back" to="/">← Back to home</Link>
+            {isAuthenticated
+              ? <Link className="back" to="/dashboard" style={{ fontWeight: 700 }}>Dashboard</Link>
+              : <Link className="back" to="/login" style={{ fontWeight: 700 }}>Sign in</Link>}
+          </span>
         </div>
       </header>
       <main className="legal-main">

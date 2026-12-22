@@ -1,9 +1,13 @@
 import api from './api';
 
-export const stripeService = {
-  createCheckoutSession: (plan: string) => 
-    api.post('/stripe/create-checkout-session', { plan }),
+export type BillingInterval = 'monthly' | 'quarterly';
 
-  verifyCheckoutSession: (sessionId: string) => 
+export const stripeService = {
+  createCheckoutSession: (plan: 'pro' | 'premium', interval: BillingInterval = 'monthly') =>
+    api.post('/stripe/create-checkout-session', { plan, interval }),
+
+  verifyCheckoutSession: (sessionId: string) =>
     api.post('/stripe/verify-session', { sessionId }),
+
+  createPortalSession: () => api.post('/stripe/create-portal-session'),
 };
