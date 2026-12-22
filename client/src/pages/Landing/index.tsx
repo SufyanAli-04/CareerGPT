@@ -20,6 +20,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { errorToast } from '../../utils/toast';
+import { useAuth } from '../../context/AuthContext';
 import './landing.css';
 
 /* ---------- data ---------- */
@@ -244,6 +245,8 @@ const Wordmark: React.FC = () => (
 /* ---------- page ---------- */
 
 const Landing: React.FC = () => {
+  const { isAuthenticated } = useAuth();
+  const startTo = isAuthenticated ? '/resume' : '/signup';
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [tab, setTab] = React.useState<(typeof FEATURES)[number]['id']>('ats');
   const navigate = useNavigate();
@@ -318,8 +321,12 @@ const Landing: React.FC = () => {
             {NAV.map((n) => <a key={n.href} href={n.href}>{n.label}</a>)}
           </div>
           <div className="nav-right">
-            <Link className="btn btn-ghost btn-nav" to="/login">Sign in</Link>
-            <Link className="btn btn-primary btn-nav" to="/signup">Analyze my resume</Link>
+            {isAuthenticated
+              ? <Link className="btn btn-primary btn-nav" to="/dashboard">Go to dashboard</Link>
+              : <>
+                  <Link className="btn btn-ghost btn-nav" to="/login">Sign in</Link>
+                  <Link className="btn btn-primary btn-nav" to="/signup">Analyze my resume</Link>
+                </>}
             <button
               className={`burger${menuOpen ? ' o' : ''}`}
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
@@ -330,8 +337,12 @@ const Landing: React.FC = () => {
         </div>
         <div className={`menu${menuOpen ? ' o' : ''}`} onClick={closeMenu}>
           {NAV.map((n) => <a key={n.href} href={n.href}>{n.label}</a>)}
-          <Link to="/login">Sign in</Link>
-          <Link to="/signup">Analyze my resume</Link>
+          {isAuthenticated
+            ? <Link to="/dashboard">Go to dashboard</Link>
+            : <>
+                <Link to="/login">Sign in</Link>
+                <Link to="/signup">Analyze my resume</Link>
+              </>}
         </div>
       </nav>
 
@@ -347,7 +358,7 @@ const Landing: React.FC = () => {
                 shows the keywords you’re missing, and gives you a concrete list of fixes — in minutes, not guesswork.
               </p>
               <div className="cta-row">
-                <Link className="btn btn-primary btn-lg" to="/signup">Analyze my resume free</Link>
+                <Link className="btn btn-primary btn-lg" to={startTo}>Analyze my resume free</Link>
                 <a className="btn btn-outline btn-lg" href="#sample">See a sample report</a>
               </div>
               <p className="cta-note">
@@ -679,7 +690,7 @@ const Landing: React.FC = () => {
                       <li key={f}><Check size={16} strokeWidth={2.6} />{f}</li>
                     ))}
                   </ul>
-                  <Link className={`btn btn-lg ${p.primary ? 'btn-primary' : 'btn-outline'}`} to="/signup">{p.cta}</Link>
+                  <Link className={`btn btn-lg ${p.primary ? 'btn-primary' : 'btn-outline'}`} to={isAuthenticated ? '/pricing' : '/signup'}>{p.cta}</Link>
                 </div>
               ))}
             </div>
@@ -764,7 +775,7 @@ const Landing: React.FC = () => {
                 <h2>Find out what recruiters see first.</h2>
                 <p>Run your resume against the job you want and see the score, the gaps, and the fixes — free, in about two minutes.</p>
               </div>
-              <Link className="btn btn-lg" to="/signup">Analyze my resume free</Link>
+              <Link className="btn btn-lg" to={startTo}>Analyze my resume free</Link>
             </div>
           </div>
         </section>
@@ -796,7 +807,7 @@ const Landing: React.FC = () => {
             <div className="foot-col">
               <h4>Company</h4>
               <a href="#pricing">Pricing</a>
-              <Link to="/login">Sign in</Link>
+              {isAuthenticated ? <Link to="/dashboard">Dashboard</Link> : <Link to="/login">Sign in</Link>}
               <Link to="/privacy">Privacy</Link>
               <Link to="/terms">Terms</Link>
               <Link to="/cookies">Cookies</Link>

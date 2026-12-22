@@ -181,7 +181,7 @@ const Roadmap: React.FC = () => {
     <AppShell>
       <div className="main-head">
         <div>
-          <h2>Learning Roadmaps</h2>
+          <h2>Career Roadmap</h2>
           <p>{currentRoadmap ? `Your plan for becoming a ${currentRoadmap.targetRole}. Tick tasks off as you go.` : 'A phased plan from where you are to the role you want.'}</p>
         </div>
         <div className="spacer" />
@@ -223,7 +223,7 @@ const Roadmap: React.FC = () => {
       {loading ? (
         <div className="card"><div className="skel short" /><div className="skel" /><div className="skel mid" /></div>
       ) : !currentRoadmap ? (
-        !formVisible && <Empty icon={ICONS.roadmap} title="No roadmaps yet" text="Tell us the role you want above and we'll build your first phased plan." />
+        <Empty icon={ICONS.roadmap} title="No roadmaps yet" text={formVisible ? "Enter the role you want above and press Generate. We'll build your first phased plan with tasks you can tick off." : "Press New roadmap and tell us the role you want. We'll build your first phased plan."} />
       ) : (
         <>
           <div className="card" style={{ marginBottom: 20 }}>

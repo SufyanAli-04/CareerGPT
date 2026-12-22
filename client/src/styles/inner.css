@@ -321,9 +321,9 @@ html.ip-active,html.ip-active body{background:#fffdf9}
 
 /* chatbot specifics */
 .ip .chat-layout{align-items:stretch}
-.ip .chat-panel{height:calc(100vh - 60px);min-height:520px}
+.ip .chat-panel{height:calc(100vh - 140px);min-height:480px}
 .ip .chat-scroll{overflow-y:auto}
-.ip .convo-panel{align-self:start;max-height:calc(100vh - 60px);overflow-y:auto}
+.ip .convo-panel{align-self:start;max-height:calc(100vh - 140px);overflow-y:auto}
 .ip .convo-wrap{position:relative;border-radius:9px}
 .ip .convo-wrap.active{background:var(--teal-soft)}
 .ip .convo-wrap .convo{padding-right:34px}

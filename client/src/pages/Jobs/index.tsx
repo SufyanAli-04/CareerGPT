@@ -222,7 +222,7 @@ const Jobs: React.FC = () => {
     <AppShell>
       <div className="main-head">
         <div>
-          <h2>AI Job Matcher</h2>
+          <h2>Job Matcher</h2>
           <p>Roles matched against your skills and target role, ranked by fit.</p>
         </div>
         <div className="spacer" />

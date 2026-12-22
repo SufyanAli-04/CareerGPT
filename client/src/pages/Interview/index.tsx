@@ -369,7 +369,7 @@ const InterviewPage: React.FC = () => {
       <AppShell>
         <div className="main-head">
           <div>
-            <h2>Interview Simulator</h2>
+            <h2>Interview Prep</h2>
             <p>Pick a role. Face an AI interviewer. Get feedback on every answer, not just a score at the end.</p>
           </div>
           <div className="spacer" />

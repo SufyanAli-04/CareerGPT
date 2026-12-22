@@ -115,7 +115,7 @@ const Profile: React.FC = () => {
   if (isSettings) {
     return (
       <AppShell>
-        <div className="main-head"><div><h2>Account Settings</h2><p>Your plan and account details.</p></div></div>
+        <div className="main-head"><div><h2>Settings</h2><p>Your plan and account details.</p></div></div>
         <div className="stack" style={{ maxWidth: 780 }}>
           <div className="card plan-card">
             <div style={{ flex: 1, minWidth: 230 }}>
@@ -134,8 +134,8 @@ const Profile: React.FC = () => {
           </div>
           <div className="card">
             <h3>Password &amp; account deletion</h3>
-            <p className="hint">Changing your password and deleting your account aren't available in the app yet. If you need either, contact support from the booking page and we'll do it for you.</p>
-            <button className="btn ghost" type="button" style={{ marginTop: 14 }} onClick={() => navigate('/book-session')}>Contact us</button>
+            <p className="hint">Changing your password and deleting your account aren't available in the app yet. If you need either, email us and we'll do it for you.</p>
+            <a className="btn ghost" style={{ marginTop: 14 }} href="mailto:admin@careergpt.ai?subject=CareerGPT%20account%20request">Email us</a>
           </div>
         </div>
       </AppShell>
@@ -144,7 +144,7 @@ const Profile: React.FC = () => {
 
   return (
     <AppShell>
-      <div className="main-head"><div><h2>Career Profile</h2><p>This is what CareerGPT uses to match jobs and build your roadmap. Keep it current.</p></div></div>
+      <div className="main-head"><div><h2>My Profile</h2><p>This is what CareerGPT uses to match jobs and build your roadmap. Keep it current.</p></div></div>
       <div className="stack" style={{ maxWidth: 820 }}>
         <div className="card">
           <div className="profile-top">

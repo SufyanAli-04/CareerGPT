@@ -339,6 +339,9 @@ const AIMentorChat: React.FC = () => {
 
   return (
     <AppShell wide>
+      <div className="main-head" style={{ marginBottom: 16 }}>
+        <div><h2>Career Chatbot</h2><p>Ask about your resume, interviews, job matches and what to learn next.</p></div>
+      </div>
       <div className="chat-layout">
         <div className="convo-panel">
           <button className="btn" type="button" onClick={newChat}>+ New conversation</button>
