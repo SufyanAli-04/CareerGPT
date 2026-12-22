@@ -397,3 +397,13 @@ html.ct-active.lp-active::-webkit-scrollbar-track,html.ct-active.lp-active::-web
 .ct-active.lp-active body::-webkit-scrollbar-track,.ct-active.lp-active body::-webkit-scrollbar-corner{background:#f7f3ec}
 html.ct-active.lp-active::-webkit-scrollbar-thumb,.ct-active.lp-active body::-webkit-scrollbar-thumb{background:#0c6b5e;border:3px solid #f7f3ec}
 html.ct-active.lp-active::-webkit-scrollbar-thumb:hover,.ct-active.lp-active body::-webkit-scrollbar-thumb:hover{background:#095349}
+
+/* dashboard sidebar bottom: identical to the shared inner-page shell */
+.ct .dash-shell{background:var(--paper)}
+.ct .dash-shell .user-card{display:flex;align-items:center;gap:10px;padding:12px 10px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;margin-top:14px}
+.ct .dash-shell .user-row{margin:0}
+.ct .dash-shell .logout{display:flex;align-items:center;justify-content:flex-start;gap:11px;padding:10px;border-radius:9px;font-size:14.5px;font-weight:500;color:var(--muted);border:0;background:transparent;text-align:left;width:100%;min-height:42px}
+.ct .dash-shell .logout:hover{background:var(--red-soft);color:var(--red)}
+
+/* dashboard headings: same weight as the tool pages */
+.ct .dash-main h1,.ct .dash-main h2,.ct .dash-main h3,.ct .dash-main h4{font-weight:700}

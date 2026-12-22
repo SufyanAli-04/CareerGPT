@@ -4,6 +4,11 @@ export const resumeService = {
   upload: (formData: FormData) =>
     api.post('/resume/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
 
+  analyze: (formData: FormData) =>
+    api.post('/resume/analyze', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+
+  updateSkills: (skills: string[]) => api.put('/resume/skills', { skills }),
+
   getAll: () => api.get('/resume'),
 
   getById: (id: string) => api.get(`/resume/${id}`),

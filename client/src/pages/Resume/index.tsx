@@ -1,750 +1,353 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  RiUploadCloud2Line,
-  RiFileTextLine,
-  RiCheckDoubleLine,
-  RiErrorWarningLine,
-  RiLightbulbFlashLine,
-  RiVolumeUpLine,
-  RiLoader4Line,
-  RiDeleteBin6Line,
-  RiCheckLine,
-  RiCloseLine,
-  RiMore2Line,
-} from 'react-icons/ri';
-import axios from 'axios';
 import { toast } from 'react-toastify';
+import AppShell from '../../components/Light/AppShell';
+import { BarRow, Confirm, Empty, Ring, Spinner } from '../../components/Light/ui';
+import { ICONS } from '../../components/Light/icons';
 import { jobsService } from '../../services/jobsService';
-import ConfirmModal from '../../components/Common/ConfirmModal';
+import { resumeService } from '../../services/resumeService';
+import { formatDate } from '../../utils/helpers';
 
-// ─── Types ─────────────────────────────────────────────────────────────────────
-interface Suggestion {
-  priority: 'High' | 'Medium' | 'Low';
-  title: string;
-  detail: string;
-}
-
+interface Suggestion { priority: 'High' | 'Medium' | 'Low'; title: string; detail: string }
 interface AnalysisResult {
-  overallScore: number;
-  keywordMatch: number;
-  formatting: number;
-  contentQuality: number;
-  skills: string[];
-  strengths: string[];
-  weaknesses: string[];
-  suggestions: Suggestion[];
+  overallScore: number; keywordMatch: number; formatting: number; contentQuality: number;
+  skills: string[]; strengths: string[]; weaknesses: string[]; suggestions: Suggestion[];
 }
+interface PastResume { _id: string; fileName: string; createdAt: string; rawText?: string; aiAnalysis?: AnalysisResult }
 
-// ─── Priority badge colors ─────────────────────────────────────────────────────
-const priorityStyle: Record<string, string> = {
-  High: 'bg-red-500/10 text-red-400 border border-red-500/20',
-  Medium: 'bg-orange-500/10 text-orange-400 border border-orange-500/20',
-  Low: 'bg-sky-500/10 text-sky-400 border border-sky-500/20',
+const SS = {
+  result: 'careergpt_resume_result', label: 'careergpt_resume_file_label', raw: 'careergpt_resume_raw_text',
+  id: 'careergpt_resume_id', skills: 'careergpt_resume_skills_input',
 };
+const VALID_TYPES = [
+  'application/pdf', 'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+];
+const MAX_BYTES = 1024 * 1024; // matches the server's upload limit
 
-// ─── AnimatedBar ───────────────────────────────────────────────────────────────
-const AnimatedBar: React.FC<{ label: string; value: number; delay?: number }> = ({
-  label,
-  value,
-  delay = 0,
-}) => {
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const t = setTimeout(() => setWidth(value), 150 + delay);
-    return () => clearTimeout(t);
-  }, [value, delay]);
+const verdict = (n: number) =>
+  n >= 80 ? ['Strong resume', 'Your resume reads well to both people and ATS filters. Polish the items below.']
+    : n >= 60 ? ['Good baseline', 'A solid start. The fixes below would lift this score the most.']
+      : ['Needs work', 'Fix the high-priority items below first, then re-upload to see your score move.'];
 
-  return (
-    <div>
-      <div className="flex justify-between items-end mb-1.5">
-        <span className="text-xs font-semibold text-gray-400">{label}</span>
-        <span className="text-xs font-bold text-purple-400">{value}%</span>
-      </div>
-      <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden">
-        <div
-          className="h-full bg-gradient-to-r from-purple-500 to-fuchsia-500 rounded-full"
-          style={{ width: `${width}%`, transition: `width 1.2s ease-out` }}
-        />
-      </div>
-    </div>
-  );
-};
+const toResult = (ai: any): AnalysisResult => ({
+  overallScore: ai.overallScore, keywordMatch: ai.keywordMatch, formatting: ai.formatting, contentQuality: ai.contentQuality,
+  skills: ai.skills || [], strengths: ai.strengths || [], weaknesses: ai.weaknesses || [], suggestions: ai.suggestions || [],
+});
 
-// ─── DonutScore ────────────────────────────────────────────────────────────────
-const DonutScore: React.FC<{ score: number }> = ({ score }) => {
-  const circumference = 251.2;
-  const [offset, setOffset] = useState(circumference);
-  useEffect(() => {
-    const t = setTimeout(
-      () => setOffset(circumference - (circumference * score) / 100),
-      150
-    );
-    return () => clearTimeout(t);
-  }, [score]);
-
-  return (
-    <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
-      <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-        <circle cx="50" cy="50" r="40" stroke="rgba(255,255,255,0.05)" strokeWidth="10" fill="none" />
-        <circle
-          cx="50"
-          cy="50"
-          r="40"
-          stroke="url(#purpleGradient)"
-          strokeWidth="10"
-          fill="none"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          style={{ transition: 'stroke-dashoffset 1.5s ease-out' }}
-        />
-        <defs>
-          <linearGradient id="purpleGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#A855F7" />
-            <stop offset="100%" stopColor="#D946EF" />
-          </linearGradient>
-        </defs>
-      </svg>
-      <div className="absolute flex flex-col items-center justify-center text-center">
-        <span className="text-3xl font-extrabold text-white leading-none mb-1">{score}</span>
-        <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-wide">
-          ATS Score
-        </span>
-      </div>
-    </div>
-  );
-};
-
-// ─── Main Component ────────────────────────────────────────────────────────────
 const Resume: React.FC = () => {
   const navigate = useNavigate();
-  const [isDragging, setIsDragging] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [selectedFileLabel, setSelectedFileLabel] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [findJobsLoading, setFindJobsLoading] = useState(false);
-  const [result, setResult] = useState<AnalysisResult | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [label, setLabel] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [jobsLoading, setJobsLoading] = useState(false);
+  const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [rawText, setRawText] = useState('');
+  const [resumeId, setResumeId] = useState<string | null>(null);
+  const [skillsInput, setSkillsInput] = useState(() => sessionStorage.getItem(SS.skills) || '');
+  const [showText, setShowText] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [past, setPast] = useState<PastResume[] | null>(null);
 
-  const [rawText, setRawText] = useState(() => {
-    return sessionStorage.getItem('careergpt_resume_raw_text') || '';
-  });
-  const [showViewModal, setShowViewModal] = useState(false);
-  const [showSkillsInput, setShowSkillsInput] = useState(() => {
-    return sessionStorage.getItem('careergpt_resume_show_skills_input') === 'true';
-  });
-  const [skillsInputValue, setSkillsInputValue] = useState(() => {
-    return sessionStorage.getItem('careergpt_resume_skills_input') || '';
-  });
-  const [resumeId, setResumeId] = useState<string | null>(() => {
-    return sessionStorage.getItem('careergpt_resume_id') || null;
-  });
-  const [showDropdown, setShowDropdown] = useState(false);
-  const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const [isSpeakingFeedback, setIsSpeakingFeedback] = useState(false);
-
-  useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setShowDropdown(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      window.speechSynthesis.cancel();
-    };
-  }, []);
-
-  useEffect(() => {
-    const storedResult = sessionStorage.getItem('careergpt_resume_result');
-    const storedFileLabel = sessionStorage.getItem('careergpt_resume_file_label');
-    const storedRawText = sessionStorage.getItem('careergpt_resume_raw_text');
-    const storedResumeId = sessionStorage.getItem('careergpt_resume_id');
-
-    if (storedResult && storedFileLabel) {
-      try {
-        const parsed = JSON.parse(storedResult) as AnalysisResult;
-        setResult(parsed);
-        setSelectedFileLabel(storedFileLabel);
-        if (storedRawText) setRawText(storedRawText);
-        if (storedResumeId) {
-          setResumeId(storedResumeId);
-          console.log('Loaded active resume ID:', storedResumeId);
-        }
-      } catch {
-        sessionStorage.removeItem('careergpt_resume_result');
-        sessionStorage.removeItem('careergpt_resume_file_label');
-        sessionStorage.removeItem('careergpt_resume_raw_text');
-        sessionStorage.removeItem('careergpt_resume_id');
-      }
+  const loadPast = useCallback(async () => {
+    try {
+      const res = await resumeService.getAll();
+      setPast(res.data?.resumes || []);
+    } catch {
+      setPast([]);
     }
   }, []);
 
+  // Restore the report you were looking at, then load saved analyses.
   useEffect(() => {
-    if (resumeId) {
-      console.log('Active resume ID tracking:', resumeId);
+    try {
+      const stored = sessionStorage.getItem(SS.result);
+      const storedLabel = sessionStorage.getItem(SS.label);
+      if (stored && storedLabel) {
+        setResult(JSON.parse(stored));
+        setLabel(storedLabel);
+        setRawText(sessionStorage.getItem(SS.raw) || '');
+        setResumeId(sessionStorage.getItem(SS.id));
+      }
+    } catch {
+      Object.values(SS).forEach((k) => sessionStorage.removeItem(k));
     }
-  }, [resumeId]);
+    loadPast();
+    return () => window.speechSynthesis?.cancel();
+  }, [loadPast]);
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-  const handleDragLeave = () => setIsDragging(false);
-  const validateFile = (file: File): boolean => {
-    const validTypes = [
-      'application/pdf',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    ];
-    if (!validTypes.includes(file.type)) {
-      toast.error('Only PDF or DOC/DOCX resumes are allowed ');
-      return false;
-    }
-    
-    if (file.size > 1024 * 1024) {
-      toast.error('File size must be less than or equal to 1MB ⚠️');
-      return false;
-    }
-    
+  const validate = (f: File) => {
+    if (!VALID_TYPES.includes(f.type)) { toast.error('Only PDF or DOC/DOCX resumes are allowed'); return false; }
+    if (f.size > MAX_BYTES) { toast.error('File size must be 1 MB or less'); return false; }
     return true;
   };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const file = e.dataTransfer.files[0];
-    if (file && validateFile(file)) setSelectedFile(file);
-  };
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file && validateFile(file)) {
-      setSelectedFile(file);
-      setSelectedFileLabel(file.name);
-      sessionStorage.setItem('careergpt_resume_file_label', file.name);
-    }
-    if (e.target) e.target.value = '';
+  const pick = (f?: File | null) => {
+    if (f && validate(f)) { setFile(f); setLabel(f.name); sessionStorage.setItem(SS.label, f.name); }
   };
 
-  const runAnalysis = async (): Promise<AnalysisResult | null> => {
-    if (!selectedFile) {
-      toast.error('Please select a resume file first.');
-      return null;
-    }
-
+  const analyze = async () => {
+    if (!file) { toast.error('Please select a resume file first.'); return; }
     setLoading(true);
     setResult(null);
     setRawText('');
-
-    const formData = new FormData();
-    formData.append('resume', selectedFile);
-
-    const extraSkills = skillsInputValue
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    if (extraSkills.length > 0) {
-      formData.append('extraSkills', JSON.stringify(extraSkills));
-    }
-
+    const fd = new FormData();
+    fd.append('resume', file);
+    const extra = skillsInput.split(',').map((s) => s.trim()).filter(Boolean);
+    if (extra.length) fd.append('extraSkills', JSON.stringify(extra));
     try {
-      const token = localStorage.getItem('token');
-      const res = await axios.post('/api/resume/analyze', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      const ai = res.data.resume.aiAnalysis;
-      const extractedText = res.data.resume.rawText || '';
-      const dbId = res.data.resume._id;
-      
-      setRawText(extractedText);
-      setResumeId(dbId);
-      sessionStorage.setItem('careergpt_resume_id', dbId);
-
-      const parsedResult: AnalysisResult = {
-        overallScore: ai.overallScore,
-        keywordMatch: ai.keywordMatch,
-        formatting: ai.formatting,
-        contentQuality: ai.contentQuality,
-        skills: ai.skills || [],
-        strengths: ai.strengths || [],
-        weaknesses: ai.weaknesses || [],
-        suggestions: ai.suggestions || [],
-      };
-
-      setResult(parsedResult);
-      sessionStorage.setItem('careergpt_resume_result', JSON.stringify(parsedResult));
-      sessionStorage.setItem('careergpt_resume_raw_text', extractedText);
-      sessionStorage.setItem('careergpt_resume_file_label', selectedFile.name);
-      
-      return parsedResult;
+      const res = await resumeService.analyze(fd);
+      const r = res.data.resume;
+      const parsed = toResult(r.aiAnalysis);
+      setResult(parsed);
+      setRawText(r.rawText || '');
+      setResumeId(r._id);
+      sessionStorage.setItem(SS.result, JSON.stringify(parsed));
+      sessionStorage.setItem(SS.raw, r.rawText || '');
+      sessionStorage.setItem(SS.id, r._id);
+      sessionStorage.setItem(SS.label, file.name);
+      toast.success('Resume analyzed successfully ✅');
+      loadPast();
     } catch (err: any) {
-      console.error(err);
-      const serverMsg = err.response?.data?.message || err.message;
-      const backendErr = err.response?.data?.error || '';
-      const fullErrorMsg = `${serverMsg} ${backendErr}`.trim();
-      
-      if (fullErrorMsg.includes('Invalid Resume')) {
-        toast.error('Failed: Invalid Resume ⚠️. Only resumes are supported.');
-      } else {
-        toast.error(`Error: ${fullErrorMsg}`);
-      }
-      return null;
+      const msg = `${err.response?.data?.message || err.message} ${err.response?.data?.error || ''}`.trim();
+      toast.error(msg.includes('Invalid Resume') ? 'Invalid resume. Only resumes are supported.' : `Error: ${msg}`);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleAnalyze = async () => {
-    const res = await runAnalysis();
-    if (res) {
-      toast.success('Resume analyzed successfully ✅');
-    }
+  const openPast = (r: PastResume) => {
+    if (!r.aiAnalysis) return;
+    const parsed = toResult(r.aiAnalysis);
+    setFile(null);
+    setLabel(r.fileName);
+    setResult(parsed);
+    setRawText(r.rawText || '');
+    setResumeId(r._id);
+    sessionStorage.setItem(SS.result, JSON.stringify(parsed));
+    sessionStorage.setItem(SS.label, r.fileName);
+    sessionStorage.setItem(SS.raw, r.rawText || '');
+    sessionStorage.setItem(SS.id, r._id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleViewResume = () => {
-    if (selectedFile) {
-      const url = URL.createObjectURL(selectedFile);
-      window.open(url, '_blank');
-    } else if (rawText) {
-      setShowViewModal(true);
-    } else {
-      toast.error('No resume content available to view.');
-    }
+  const viewText = () => {
+    if (rawText) setShowText(true);
+    else if (file) window.open(URL.createObjectURL(file), '_blank');
+    else toast.error('No resume content available to view.');
   };
 
-  const handleFindRelevantJobs = async () => {
-    if (findJobsLoading) return;
-    setFindJobsLoading(true);
+  const findJobs = async () => {
+    if (jobsLoading) return;
+    setJobsLoading(true);
     try {
       const res = await jobsService.getResumeProfile();
-      if (!res.data.profile) {
-        toast.error('No resume profile found. Please analyze a resume first.');
-        return;
-      }
+      if (!res.data.profile) { toast.error('No resume profile found. Please analyze a resume first.'); return; }
       sessionStorage.setItem('careergpt_jobs_profile', JSON.stringify(res.data.profile));
-      navigate('/jobs', {
-        state: {
-          autoFillProfile: res.data.profile,
-          autoSearch: true,
-          fromResume: true,
-        },
-      });
-    } catch (error: any) {
-      const message = error?.response?.data?.message || 'Could not load resume profile for job matching. Please try again.';
-      toast.error(message);
+      navigate('/jobs', { state: { autoFillProfile: res.data.profile, autoSearch: true, fromResume: true } });
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message || 'Could not load resume profile for job matching. Please try again.');
     } finally {
-      setFindJobsLoading(false);
+      setJobsLoading(false);
     }
   };
 
-  const handleSpeakFeedback = () => {
+  const speak = () => {
     if (!result) return;
-    if (isSpeakingFeedback) {
-      window.speechSynthesis.cancel();
-      setIsSpeakingFeedback(false);
-    } else {
-      window.speechSynthesis.cancel();
-      const scoreText = `Your overall resume score is ${result.overallScore} out of 100. `;
-      const recommendationsText = result.suggestions
-        .map((s, idx) => `Recommendation ${idx + 1}: ${s.priority} priority. ${s.title}: ${s.detail}`)
-        .join('. ');
-      const fullText = `${scoreText} ${recommendationsText}`;
-      const cleanText = fullText
-        .replace(/[*#_\-`]/g, '')
-        .trim();
-      const utterance = new SpeechSynthesisUtterance(cleanText);
-      utterance.onend = () => {
-        setIsSpeakingFeedback(false);
-      };
-      utterance.onerror = () => {
-        setIsSpeakingFeedback(false);
-      };
-      window.speechSynthesis.speak(utterance);
-      setIsSpeakingFeedback(true);
-    }
+    if (speaking) { window.speechSynthesis.cancel(); setSpeaking(false); return; }
+    window.speechSynthesis.cancel();
+    const text = `Your overall resume score is ${result.overallScore} out of 100. ` +
+      result.suggestions.map((s, i) => `Recommendation ${i + 1}: ${s.priority} priority. ${s.title}: ${s.detail}`).join('. ');
+    const u = new SpeechSynthesisUtterance(text.replace(/[*#_\-`]/g, '').trim());
+    u.onend = () => setSpeaking(false);
+    u.onerror = () => setSpeaking(false);
+    window.speechSynthesis.speak(u);
+    setSpeaking(true);
   };
 
-  const handleDeleteResume = async () => {
-    window.speechSynthesis.cancel();
-    setIsSpeakingFeedback(false);
-    setShowDeleteConfirmModal(false);
-    
-    setSelectedFile(null);
-    setSelectedFileLabel('');
-    setResult(null);
-    setRawText('');
-    setResumeId(null);
-    setSkillsInputValue('');
-    setShowSkillsInput(false);
-    sessionStorage.removeItem('careergpt_resume_result');
-    sessionStorage.removeItem('careergpt_resume_file_label');
-    sessionStorage.removeItem('careergpt_resume_raw_text');
-    sessionStorage.removeItem('careergpt_resume_id');
-    sessionStorage.removeItem('careergpt_resume_skills_input');
-    sessionStorage.removeItem('careergpt_resume_show_skills_input');
-    toast.success('Resume cleared from view successfully ✅');
+  const clearView = () => {
+    window.speechSynthesis?.cancel();
+    setSpeaking(false);
+    setConfirmClear(false);
+    setFile(null); setLabel(''); setResult(null); setRawText(''); setResumeId(null); setSkillsInput('');
+    Object.values(SS).forEach((k) => sessionStorage.removeItem(k));
+    toast.success('Report cleared from view. Your saved analyses are untouched.');
   };
+
+  const [vTitle, vText] = result ? verdict(result.overallScore) : ['', ''];
 
   return (
-    <div className="flex flex-col gap-6 pb-10">
-      <style>{`
-        @keyframes spin-slow { to { transform: rotate(360deg); } }
-        .spin-slow { animation: spin-slow 1s linear infinite; }
-      `}</style>
-
-      {/* Page Header */}
-      <div className="flex flex-col gap-1.5 mb-2">
-        <h1 className="text-3xl font-extrabold text-white m-0">AI Resume Analyzer</h1>
-        <p className="text-sm text-gray-400 m-0">
-          Upload your resume for AI-powered analysis and recommendations.
-        </p>
+    <AppShell>
+      <div className="main-head">
+        <div>
+          <h2>Resume Analyzer</h2>
+          <p>Upload your resume and get a score, the strengths and gaps in it, and specific fixes, not generic advice.</p>
+        </div>
       </div>
 
-      {/* Top Row: Upload + ATS Score */}
-      <div className="flex flex-col lg:flex-row gap-6">
-        {/* Upload Card */}
-        <div className="lg:w-[35%] shrink-0 saas-card p-6 flex flex-col gap-4">
-          <div className="flex items-center gap-2">
-            <RiUploadCloud2Line size={20} className="text-purple-400" />
-            <h2 className="text-base font-bold text-white m-0">Upload Resume</h2>
-          </div>
-
-          {/* Dropzone */}
-          <div
-            className={`flex flex-col items-center justify-center p-8 rounded-xl border-2 border-dashed transition-colors cursor-pointer ${
-              isDragging
-                ? 'border-purple-500 bg-purple-500/10'
-                : selectedFile
-                ? 'border-purple-400 bg-purple-500/5'
-                : 'border-white/10 bg-black/20 hover:bg-white/5 hover:border-purple-400/50'
-            }`}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.doc,.docx"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-            {selectedFile || selectedFileLabel ? (
-              <div className="relative w-full flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
-
-                <div className="w-14 h-14 bg-purple-500/20 rounded-2xl flex items-center justify-center mb-3 text-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.2)]">
-                  <RiCheckLine size={28} />
-                </div>
-                <p className="text-sm font-semibold text-purple-300 text-center mb-1 max-w-[80%] truncate">
-                  {selectedFile?.name || selectedFileLabel}
-                </p>
-                <p className="text-xs text-gray-500">
-                  {selectedFile ? `${(selectedFile.size / 1024).toFixed(1)} KB` : 'Uploaded resume'}
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className="w-14 h-14 bg-white/5 rounded-2xl flex items-center justify-center mb-4 text-purple-400 border border-white/5 shadow-sm">
-                  <RiFileTextLine size={28} />
-                </div>
-                <h3 className="text-white font-bold text-lg mb-1">Drop your resume here</h3>
-                <p className="text-gray-500 text-sm">Supports PDF, DOCX</p>
-              </>
-            )}
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex gap-2">
+      <div className="grid2" style={{ alignItems: 'start' }}>
+        <div className="stack">
+          <div className="card">
+            <h3>Upload your resume</h3>
+            <p className="hint" style={{ marginBottom: 16 }}>We read the text and score it for ATS readability, keywords and content.</p>
+            <input ref={fileInputRef} type="file" accept=".pdf,.doc,.docx" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
             <button
-              onClick={handleAnalyze}
-              disabled={loading || !selectedFile}
-              className="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-purple-500 to-fuchsia-500 hover:from-purple-400 hover:to-fuchsia-400 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-2.5 px-4 rounded-lg transition-all"
+              type="button"
+              className={`upload-zone${dragging ? ' drag' : ''}`}
+              onClick={() => fileInputRef.current?.click()}
+              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => { e.preventDefault(); setDragging(false); pick(e.dataTransfer.files[0]); }}
             >
-              {loading ? (
-                <>
-                  <RiLoader4Line size={16} className="spin-slow" />
-                  Analyzing...
-                </>
-              ) : (
-                'Analyze Resume'
-              )}
+              <span className="glyph">{ICONS.upload}</span>
+              <b>Drag your resume here, or click to browse</b>
+              <p>PDF or DOCX · Max 1 MB</p>
             </button>
-            {(selectedFile || selectedFileLabel) && !loading && (
-              <div className="relative" ref={dropdownRef}>
-                <div className="relative group">
-                  <button
-                    type="button"
-                    onClick={() => setShowDropdown(!showDropdown)}
-                    className="p-2.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white transition-colors cursor-pointer focus:outline-none"
-                  >
-                    <RiMore2Line size={16} />
-                  </button>
-                  {/* Tooltip */}
-                  <div className="absolute bottom-12 left-1/2 -translate-x-1/2 bg-[#0a0515]/90 border border-purple-500/20 backdrop-blur-md text-white text-[11px] font-medium px-2.5 py-1.5 rounded-lg opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity duration-200 whitespace-nowrap shadow-lg z-50">
-                    More Options
-                  </div>
+            {(file || label) && (
+              <div className="file-row show">
+                <span style={{ color: 'var(--teal-dark)', flex: 'none' }}>{ICONS.resume}</span>
+                <div style={{ flex: 1, minWidth: 140 }}>
+                  <b style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{file?.name || label}</b>
+                  <span style={{ display: 'block', color: 'var(--faint)', fontSize: 12.5 }}>
+                    {file ? `${(file.size / 1024).toFixed(0)} KB · ready to analyze` : 'Showing a saved report'}
+                  </span>
                 </div>
-
-                {showDropdown && (
-                  <div className="absolute right-0 bottom-full mb-2 w-32 bg-[#0e0d16] border border-purple-500/30 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.8)] py-1 z-50">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowDropdown(false);
-                        handleViewResume();
-                      }}
-                      className="w-full text-left px-3 py-2 text-xs font-semibold text-gray-300 hover:text-white hover:bg-purple-500/10 transition-colors flex items-center gap-2 cursor-pointer"
-                    >
-                      <RiFileTextLine size={14} className="text-purple-400" />
-                      View
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowDropdown(false);
-                        setShowSkillsInput(true);
-                        sessionStorage.setItem('careergpt_resume_show_skills_input', 'true');
-                      }}
-                      className="w-full text-left px-3 py-2 text-xs font-semibold text-gray-300 hover:text-white hover:bg-purple-500/10 transition-colors flex items-center gap-2 cursor-pointer"
-                    >
-                      <RiLightbulbFlashLine size={14} className="text-fuchsia-400" />
-                      Add Skills
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowDropdown(false);
-                        setShowDeleteConfirmModal(true);
-                      }}
-                      className="w-full text-left px-3 py-2 text-xs font-semibold text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors flex items-center gap-2 cursor-pointer"
-                    >
-                      <RiDeleteBin6Line size={14} className="text-red-400" />
-                      Clear View
-                    </button>
-                  </div>
-                )}
+                {file && <button className="btn ghost small" type="button" onClick={() => { setFile(null); if (!result) setLabel(''); }}>Remove</button>}
               </div>
             )}
-          </div>
-
-          {showSkillsInput && (
-            <div className="flex flex-col gap-1.5 mt-1 pt-3 border-t border-white/5">
-              <label className="text-[11px] font-bold text-purple-300 uppercase tracking-wider">
-                Additional Skills (comma-separated)
-              </label>
+            <div className="field" style={{ marginTop: 18 }}>
+              <label htmlFor="extra-skills">Additional skills <span className="opt">(optional, comma-separated)</span></label>
               <input
-                type="text"
-                placeholder="e.g. React Native, Go, Docker"
-                value={skillsInputValue}
-                onChange={(e) => {
-                  setSkillsInputValue(e.target.value);
-                  sessionStorage.setItem('careergpt_resume_skills_input', e.target.value);
-                }}
-                className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500/50 transition-colors"
+                className="input" id="extra-skills" type="text" placeholder="e.g. React Native, Go, Docker" value={skillsInput}
+                onChange={(e) => { setSkillsInput(e.target.value); sessionStorage.setItem(SS.skills, e.target.value); }}
               />
             </div>
-          )}
+            <button className="btn" type="button" style={{ width: '100%' }} onClick={analyze} disabled={loading || !file}>
+              {loading && <Spinner />}{loading ? 'Analyzing…' : 'Analyze resume'}
+            </button>
+          </div>
+
+          <div className="card">
+            <h3 style={{ marginBottom: 4 }}>Past analyses</h3>
+            {past === null ? (
+              <div style={{ marginTop: 12 }}><div className="skel short" /><div className="skel" /><div className="skel mid" /></div>
+            ) : past.length === 0 ? (
+              <Empty title="No analyses yet" text="Upload your first resume above and your reports will be saved here so you can track your score over time." />
+            ) : (
+              <div className="list-rows" style={{ marginTop: 8 }}>
+                {past.map((r) => (
+                  <div className="list-row" key={r._id}>
+                    <div className="grow">
+                      <b style={{ overflowWrap: 'anywhere' }}>{r.fileName}</b>
+                      <span className="meta">{formatDate(r.createdAt)}{r._id === resumeId ? ' · open now' : ''}</span>
+                    </div>
+                    {r.aiAnalysis ? <span className="score-pill">{r.aiAnalysis.overallScore}</span> : <span className="chip warn">Pending</span>}
+                    <button className="btn ghost small" type="button" disabled={!r.aiAnalysis} onClick={() => openPast(r)}>View</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* ATS Score Card */}
-        <div className="flex-1 saas-card p-6 flex flex-col">
-          <h2 className="text-base font-bold text-white m-0 mb-6">ATS Score Analysis</h2>
-
+        <div className="card">
           {loading ? (
-            <div className="flex-1 flex flex-col items-center justify-center gap-3 text-gray-400">
-              <RiLoader4Line size={40} className="spin-slow text-purple-500" />
-              <p className="text-sm font-medium">AI is analyzing your resume…</p>
+            <div style={{ textAlign: 'center', padding: '56px 10px' }}>
+              <span className="spinner on" style={{ width: 30, height: 30, borderWidth: 3, borderColor: 'var(--teal-line)', borderTopColor: 'var(--teal)' }} />
+              <p style={{ margin: '14px 0 0', color: 'var(--muted)', fontWeight: 600 }}>Analyzing your resume…</p>
+              <p className="hint" style={{ marginTop: 4 }}>This usually takes a few seconds.</p>
             </div>
-          ) : result ? (
-            <div className="flex flex-col sm:flex-row items-center gap-8 flex-1">
-              <DonutScore score={result.overallScore} />
-              <div className="flex-1 w-full flex flex-col gap-5 justify-center">
-                <AnimatedBar label="Keyword Match" value={result.keywordMatch} delay={0} />
-                <AnimatedBar label="Formatting" value={result.formatting} delay={200} />
-                <AnimatedBar label="Content Quality" value={result.contentQuality} delay={400} />
-              </div>
-            </div>
+          ) : !result ? (
+            <Empty icon={ICONS.resume} title="Your report will appear here" text="Upload a resume and press Analyze. You'll get a score, what's strong, what's weak, and what to fix first." />
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center gap-2 text-gray-500">
-              <RiFileTextLine size={40} className="opacity-50" />
-              <p className="text-sm font-medium">Upload and analyze a resume to see your score</p>
-            </div>
+            <>
+              <div className="row-between" style={{ marginBottom: 18 }}>
+                <h3 style={{ margin: 0, overflowWrap: 'anywhere', flex: 1 }}>Your report{label ? ` · ${label}` : ''}</h3>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="btn ghost small" type="button" onClick={viewText}>View text</button>
+                  <button className="btn ghost small" type="button" onClick={() => setConfirmClear(true)}>Clear</button>
+                </div>
+              </div>
+              <div className="result-top">
+                <Ring score={result.overallScore} />
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  <h3>{vTitle}</h3>
+                  <p className="hint">{vText}</p>
+                </div>
+              </div>
+              <div className="bars" style={{ marginTop: 22 }}>
+                <BarRow name="Keyword match" value={result.keywordMatch} />
+                <BarRow name="Formatting" value={result.formatting} />
+                <BarRow name="Content quality" value={result.contentQuality} />
+              </div>
+
+              {result.skills.length > 0 && (
+                <>
+                  <p className="mono" style={{ color: 'var(--faint)', margin: '22px 0 9px' }}>Skills we found</p>
+                  <div className="chips">{result.skills.map((s) => <span className="chip ok" key={s}>{s}</span>)}</div>
+                </>
+              )}
+              {result.strengths.length > 0 && (
+                <>
+                  <p className="mono" style={{ color: 'var(--faint)', margin: '22px 0 9px' }}>Strengths</p>
+                  <ul className="fix-list">
+                    {result.strengths.map((s, i) => <li key={i}><span className="n" style={{ background: 'var(--green-soft)', color: 'var(--green)' }}>✓</span><span>{s}</span></li>)}
+                  </ul>
+                </>
+              )}
+              {result.weaknesses.length > 0 && (
+                <>
+                  <p className="mono" style={{ color: 'var(--faint)', margin: '22px 0 9px' }}>Areas to improve</p>
+                  <div className="chips" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+                    {result.weaknesses.map((w, i) => <span className="chip warn" key={i} style={{ borderRadius: 11, height: 'auto', padding: '8px 12px', whiteSpace: 'normal', lineHeight: 1.45 }}>{w}</span>)}
+                  </div>
+                </>
+              )}
+              {result.suggestions.length > 0 && (
+                <>
+                  <div className="row-between" style={{ margin: '22px 0 11px' }}>
+                    <p className="mono" style={{ color: 'var(--faint)', margin: 0 }}>Fix these first</p>
+                    <button className="btn ghost small" type="button" onClick={speak}>{speaking ? 'Stop listening' : 'Listen to feedback'}</button>
+                  </div>
+                  <ul className="fix-list">
+                    {result.suggestions.map((s, i) => (
+                      <li key={i}>
+                        <span className="n">{i + 1}</span>
+                        <span><b>{s.title}</b> <span className={`chip ${s.priority === 'High' ? 'warn' : ''}`} style={{ minHeight: 22, padding: '1px 8px', fontSize: 11 }}>{s.priority}</span><br />{s.detail}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--line)' }} className="row-between">
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  <b style={{ fontSize: 14.5 }}>Ready for job matching?</b>
+                  <p className="hint" style={{ marginTop: 2 }}>Use this resume to fill in the Job Matcher and find relevant roles.</p>
+                </div>
+                <button className="btn" type="button" onClick={findJobs} disabled={jobsLoading}>{jobsLoading && <Spinner />}{jobsLoading ? 'Finding jobs…' : 'Find relevant jobs'}</button>
+              </div>
+            </>
           )}
         </div>
       </div>
 
-      {/* Strengths & Weaknesses */}
-      {result && (
-        <div className="flex flex-col lg:flex-row gap-6">
-          {/* Strengths */}
-          <div className="flex-1 saas-card p-6">
-            <div className="flex items-center gap-2 mb-5">
-              <RiCheckDoubleLine size={20} className="text-emerald-400" />
-              <h2 className="text-base font-bold text-white m-0">Strengths</h2>
-            </div>
-            <div className="flex flex-col gap-3 max-h-42.5 overflow-y-auto custom-scrollbar pr-2">
-              {result.strengths.map((s, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-3 bg-white/5 border border-white/10 p-3.5 rounded-lg shrink-0"
-                >
-                  <RiCheckDoubleLine className="text-emerald-400 shrink-0" size={18} />
-                  <span className="text-sm font-medium text-gray-200">{s}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Weaknesses */}
-          <div className="flex-1 saas-card p-6">
-            <div className="flex items-center gap-2 mb-5">
-              <RiErrorWarningLine size={20} className="text-orange-400" />
-              <h2 className="text-base font-bold text-white m-0">Areas to Improve</h2>
-            </div>
-            <div className="flex flex-col gap-3 max-h-42.5 overflow-y-auto custom-scrollbar pr-2">
-              {result.weaknesses.map((w, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-3 bg-white/5 border border-white/10 p-3.5 rounded-lg shrink-0"
-                >
-                  <RiErrorWarningLine className="text-orange-400 shrink-0" size={18} />
-                  <span className="text-sm font-medium text-gray-200">{w}</span>
-                </div>
-              ))}
-            </div>
+      {showText && (
+        <div className="modal-back show" role="dialog" aria-modal="true" aria-label="Extracted resume text" onClick={() => setShowText(false)}>
+          <div className="modal" style={{ maxWidth: 720, maxHeight: '85vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+            <h3>Extracted resume text</h3>
+            <pre style={{ flex: 1, overflow: 'auto', whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: 13.5, lineHeight: 1.6, color: 'var(--muted)', background: 'var(--cream)', border: '1px solid var(--line)', borderRadius: 10, padding: 14, margin: '0 0 18px' }}>{rawText}</pre>
+            <div className="actions"><button className="btn" onClick={() => setShowText(false)} autoFocus>Close</button></div>
           </div>
         </div>
       )}
-
-      {/* AI Recommendations */}
-      {result && result.suggestions.length > 0 && (
-        <div className="saas-card p-6">
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-2">
-              <RiLightbulbFlashLine size={20} className="text-purple-400" />
-              <h2 className="text-base font-bold text-white m-0">AI Recommendations</h2>
-            </div>
-            <button
-              onClick={handleSpeakFeedback}
-              className={`flex items-center gap-2 text-sm font-semibold py-2 px-4 rounded-lg transition-colors border ${
-                isSpeakingFeedback
-                  ? 'bg-blue-500/20 border-blue-500/40 text-blue-300 shadow-[0_0_10px_rgba(59,130,246,0.2)] animate-pulse'
-                  : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <RiVolumeUpLine size={16} /> {isSpeakingFeedback ? 'Stop Listening' : 'Listen to Feedback'}
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-4">
-            {result.suggestions.map((s, i) => (
-              <div
-                key={i}
-                className="flex items-start gap-4 p-5 bg-white/5 border border-white/10 rounded-xl"
-              >
-                <span
-                  className={`text-xs font-bold px-2.5 py-1 rounded-md shrink-0 mt-0.5 ${
-                    priorityStyle[s.priority] ?? priorityStyle['Low']
-                  }`}
-                >
-                  {s.priority}
-                </span>
-                <div>
-                  <h3 className="text-white font-bold text-sm mb-1">{s.title}</h3>
-                  <p className="text-gray-400 text-sm m-0 leading-relaxed">{s.detail}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {result && (
-        <div className="saas-card p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-bold text-white m-0">Ready for job matching?</h3>
-            <p className="text-sm text-gray-400 m-0 mt-1">
-              Use this analyzed resume to auto-fill the Job Matcher and find relevant roles.
-            </p>
-          </div>
-          <button
-            onClick={handleFindRelevantJobs}
-            disabled={findJobsLoading}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-gradient-to-r from-purple-500 to-fuchsia-500 hover:from-purple-400 hover:to-fuchsia-400 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors shadow-[0_0_15px_rgba(168,85,247,0.4)]"
-          >
-            {findJobsLoading ? (
-              <>
-                <RiLoader4Line size={16} className="spin-slow" />
-                Finding Jobs...
-              </>
-            ) : (
-              'Find Relevant Jobs'
-            )}
-          </button>
-        </div>
-      )}
-
-      {/* Empty state when nothing analyzed yet */}
-      {!result && !loading && (
-        <div className="saas-card p-8 flex flex-col items-center gap-3 text-center">
-          <RiLightbulbFlashLine size={36} className="text-purple-500 opacity-80" />
-          <p className="text-gray-400 text-sm font-medium">
-            Upload your resume above and click <strong>Analyze Resume</strong> to get your full AI-powered report.
-          </p>
-        </div>
-      )}
-
-      {/* View Extracted Text Modal */}
-      {showViewModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/85 backdrop-blur-sm" onClick={() => setShowViewModal(false)} />
-          <div className="relative bg-[#0c0d16] border border-purple-500/20 rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl z-10 overflow-hidden">
-            <div className="p-6 border-b border-white/5 flex items-center justify-between">
-              <h3 className="text-lg font-bold text-white">Extracted Resume Text</h3>
-              <button 
-                onClick={() => setShowViewModal(false)}
-                className="p-1.5 rounded-full bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white transition-all cursor-pointer"
-              >
-                <RiCloseLine size={20} />
-              </button>
-            </div>
-            <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
-              <pre className="text-sm text-gray-300 whitespace-pre-wrap font-sans leading-relaxed">
-                {rawText}
-              </pre>
-            </div>
-            <div className="p-4 border-t border-white/5 flex justify-end">
-              <button 
-                onClick={() => setShowViewModal(false)}
-                className="px-5 py-2 bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white rounded-xl transition-all cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-
-
-      {/* Confirm Delete Modal */}
-      <ConfirmModal
-        isOpen={showDeleteConfirmModal}
-        title="Clear Active Resume"
-        message="Are you sure you want to remove this resume from the current view? This will clear the active report so you can upload a new one, but your upload history on the dashboard will be preserved."
-        onConfirm={handleDeleteResume}
-        onClose={() => setShowDeleteConfirmModal(false)}
+      <Confirm
+        open={confirmClear} title="Clear this report?" confirmLabel="Clear"
+        text="This removes the report from the screen so you can upload a new one. Your saved analyses stay in your account."
+        onConfirm={clearView} onClose={() => setConfirmClear(false)}
       />
-    </div>
+    </AppShell>
   );
 };
 

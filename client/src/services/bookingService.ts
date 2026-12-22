@@ -1,4 +1,4 @@
-import axios from 'axios';
+import api from './api';
 
 export interface BookingInput {
   name: string;
@@ -12,10 +12,10 @@ export interface BookingInput {
 
 export const bookingService = {
   createBooking: async (data: BookingInput) => {
-    return axios.post('/api/bookings', data);
+    return api.post('/bookings', data);
   },
 
   getBookedDates: async () => {
-    return axios.get('/api/bookings/booked-dates');
+    return api.get('/bookings/booked-dates');
   }
 };

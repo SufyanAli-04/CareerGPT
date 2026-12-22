@@ -1,0 +1,40 @@
+/*
+ * The one sidebar for every logged-in page (dashboard + all tools).
+ * Self-contained: it uses its own class names (sn-*) so neither the .ct nor the .ip
+ * theme rules can alter it. Colour tokens come from the surrounding theme scope.
+ */
+.side-nav{background:#fff;border-right:1px solid var(--line);padding:22px 16px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;min-width:0}
+.side-nav .sn-brand{display:flex;align-items:center;gap:9px;padding:2px 8px 18px;font-weight:800;letter-spacing:-.02em;font-size:17px;white-space:nowrap;color:var(--ink);text-decoration:none}
+.side-nav .sn-mark{width:28px;height:28px;border-radius:8px;background:var(--teal);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:800;flex:none}
+.side-nav .sn-item{display:flex;align-items:center;gap:11px;padding:10px;min-height:42px;border-radius:9px;font-size:14.5px;font-weight:500;color:var(--muted);text-decoration:none;white-space:nowrap;cursor:pointer;box-sizing:border-box}
+.side-nav .sn-item svg{flex:none}
+.side-nav .sn-item:hover{background:var(--cream);color:var(--ink);text-decoration:none}
+.side-nav .sn-item.active{background:var(--teal-soft);color:var(--teal-dark);font-weight:600}
+.side-nav .sn-label{padding:14px 10px 6px;color:var(--faint);font-family:"JetBrains Mono",ui-monospace,monospace;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
+.side-nav .sn-spacer{flex:1}
+.side-nav .sn-user{display:flex;align-items:center;gap:10px;padding:12px 10px;margin-top:14px;border-top:1px solid var(--line);flex:none;min-width:0}
+.side-nav .sn-avatar{width:36px;height:36px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none;overflow:hidden}
+.side-nav .sn-avatar img{width:100%;height:100%;object-fit:cover}
+.side-nav .sn-who{min-width:0}
+.side-nav .sn-who b,.side-nav .sn-who span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-nav .sn-who b{font-size:14px;font-weight:700;color:var(--ink)}
+.side-nav .sn-who span{font-size:12.5px;color:var(--muted)}
+.side-nav .sn-logout{display:flex;align-items:center;gap:11px;width:100%;padding:10px;min-height:42px;border:0;border-radius:9px;background:transparent;text-align:left;font:inherit;font-size:14.5px;font-weight:500;color:var(--muted);cursor:pointer;box-sizing:border-box}
+.side-nav .sn-logout svg{flex:none}
+.side-nav .sn-logout:hover{background:var(--red-soft);color:var(--red)}
+
+@media (max-width:860px){
+  .side-nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}
+  /* tool pages: collapsed behind the menu button */
+  .side-nav.sn-drawer{display:none}
+  .side-nav.sn-drawer.open{display:flex}
+  .side-nav.sn-drawer .sn-brand{display:none}
+  /* dashboard: a compact scrolling row */
+  .side-nav:not(.sn-drawer){flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;padding:10px 12px;overflow-x:auto;overflow-y:hidden}
+  .side-nav:not(.sn-drawer) .sn-brand{padding:0 8px 0 0;flex:none}
+  .side-nav:not(.sn-drawer) .sn-label,.side-nav:not(.sn-drawer) .sn-spacer{display:none}
+  .side-nav:not(.sn-drawer) .sn-item{flex:none}
+  .side-nav:not(.sn-drawer) .sn-user{flex:none;margin:0 0 0 auto;padding:0 0 0 10px;border:0;background:#fff;position:sticky;right:0;box-shadow:-10px 0 10px -4px #fff}
+  .side-nav:not(.sn-drawer) .sn-who{display:none}
+  .side-nav:not(.sn-drawer) .sn-logout{width:auto;flex:none;padding:10px 12px}
+}

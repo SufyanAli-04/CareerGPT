@@ -1,18 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import {
-  RiBriefcase4Line,
-  RiLoader4Line,
-  RiMapPinLine,
-  RiMoneyDollarCircleLine,
-  RiSearchLine,
-  RiSparklingLine,
-  RiRobot2Line,
-  RiCodeSSlashLine,
-  RiTimeLine,
-} from 'react-icons/ri';
 import { jobsService, type JobMatchResult, type ResumeJobProfile } from '../../services/jobsService';
 import { errorToast, successToast, warningToast } from '../../utils/toast';
+import { useAuth } from '../../context/AuthContext';
+import AppShell from '../../components/Light/AppShell';
+import { Empty, Spinner } from '../../components/Light/ui';
+import { ICONS } from '../../components/Light/icons';
 
 type JobsLocationState = {
   autoFillProfile?: ResumeJobProfile;
@@ -25,6 +18,7 @@ const parseSkills = (value: string): string[] =>
   [...new Set(value.split(',').map((item) => item.trim()).filter(Boolean))];
 
 const Jobs: React.FC = () => {
+  const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const navState = (location.state || {}) as JobsLocationState;
@@ -38,6 +32,26 @@ const Jobs: React.FC = () => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
+  const [tab, setTab] = useState<'find' | 'saved'>('find');
+  const [resumeProfile, setResumeProfile] = useState<ResumeJobProfile | null | undefined>(undefined);
+  const savedKey = `careergpt_saved_jobs_${user?._id || 'anon'}`;
+  const [saved, setSaved] = useState<JobMatchResult[]>(() => {
+    try { return JSON.parse(localStorage.getItem(savedKey) || '[]'); } catch { return []; }
+  });
+  const savedIds = useMemo(() => new Set(saved.map((j) => j.id)), [saved]);
+  const toggleSave = (job: JobMatchResult) =>
+    setSaved((cur) => {
+      const next = cur.some((j) => j.id === job.id) ? cur.filter((j) => j.id !== job.id) : [job, ...cur];
+      localStorage.setItem(savedKey, JSON.stringify(next));
+      return next;
+    });
+
+  // Does this user have an analyzed resume to match against?
+  useEffect(() => {
+    jobsService.getResumeProfile()
+      .then((r) => setResumeProfile(r.data.profile || null))
+      .catch(() => setResumeProfile(null));
+  }, []);
 
   const clearFormFields = () => {
     setSkillsInput('');
@@ -201,261 +215,147 @@ const Jobs: React.FC = () => {
     setExpandedId((prev) => (prev === id ? null : id));
   };
 
+  const shown = tab === 'saved' ? saved : results;
+  const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
   return (
-    <div className="min-h-screen font-sans pb-10">
-      <style>{`
-        @keyframes spin-jobs { to { transform: rotate(360deg); } }
-        .jobs-spin { animation: spin-jobs 1s linear infinite; }
-      `}</style>
-
-      <div className="max-w-8xl mx-auto">
-        {/* Page Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-          <div className="flex flex-col gap-1.5">
-            <h1 className="text-3xl font-extrabold text-white m-0">AI Job Matcher</h1>
-            <p className="text-sm text-gray-400 m-0">
-              Map your technical skills and experience levels directly to target career roles to discover optimized job matches curated by intelligence.
-            </p>
-          </div>
-          {(navState.fromResume || sessionStorage.getItem('careergpt_jobs_from_resume') === 'true') && (
-            <button
-              type="button"
-              onClick={() => navigate('/resume', { state: { restoreResumeState: true } })}
-              className="shrink-0 px-5 py-2.5 rounded-lg border border-purple-500/30 bg-purple-500/10 text-purple-300 font-semibold hover:bg-purple-500/20 hover:border-purple-500/50 transition-all shadow-[0_0_15px_rgba(168,85,247,0.15)] cursor-pointer"
-            >
-              Back to Resume
-            </button>
-          )}
+    <AppShell>
+      <div className="main-head">
+        <div>
+          <h2>AI Job Matcher</h2>
+          <p>Roles matched against your skills and target role, ranked by fit.</p>
         </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void runMatch();
-          }}
-          className="saas-card py-10 px-8 mb-10 bg-white/[0.01] border-purple-500/10"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5 items-end">
-            <div className="col-span-1 md:col-span-1 lg:col-span-4">
-              <label className="block text-sm font-bold text-gray-300 mb-2">Skills</label>
-              <div className="relative">
-                <RiCodeSSlashLine className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
-                <input
-                  type="text"
-                  value={skillsInput}
-                  onChange={(e) => setSkillsInput(e.target.value)}
-                  placeholder="React, TypeScript, Node.js"
-                  className="w-full pl-11 pr-4 py-4 rounded-xl border text-white border-white/10 focus:ring-2 focus:ring-purple-500 focus:border-purple-500/30 transition-all bg-white/5 placeholder-gray-500 outline-none hover:bg-white/[0.07] text-sm"
-                />
-              </div>
-            </div>
-            <div className="col-span-1 md:col-span-1 lg:col-span-4">
-              <label className="block text-sm font-bold text-gray-300 mb-2">Target Role</label>
-              <div className="relative">
-                <RiBriefcase4Line className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
-                <input
-                  type="text"
-                  value={targetRole}
-                  onChange={(e) => setTargetRole(e.target.value)}
-                  placeholder="Frontend Developer"
-                  className="w-full pl-11 pr-4 py-4 rounded-xl border text-white border-white/10 focus:ring-2 focus:ring-purple-500 focus:border-purple-500/30 transition-all bg-white/5 placeholder-gray-500 outline-none hover:bg-white/[0.07] text-sm"
-                />
-              </div>
-            </div>
-            <div className="col-span-1 md:col-span-1 lg:col-span-2">
-              <label className="block text-sm font-bold text-gray-300 mb-2">Years of Experience</label>
-              <div className="relative">
-                <RiTimeLine className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
-                <input
-                  type="number"
-                  value={experience}
-                  onChange={(e) => setExperience(e.target.value)}
-                  placeholder="5"
-                  min="0"
-                  className="w-full pl-11 pr-4 py-4 rounded-xl border text-white border-white/10 focus:ring-2 focus:ring-purple-500 focus:border-purple-500/30 transition-all bg-white/5 placeholder-gray-500 outline-none hover:bg-white/[0.07] text-sm"
-                />
-              </div>
-            </div>
-            <div className="col-span-1 md:col-span-1 lg:col-span-2">
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-4 rounded-xl font-bold flex items-center justify-center gap-2 bg-gradient-to-r from-[#A855F7] to-[#D946EF] hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed text-white transition-all shadow-[0_0_15px_rgba(168,85,247,0.3)] cursor-pointer text-sm whitespace-nowrap"
-              >
-                {loading ? <RiLoader4Line size={18} className="jobs-spin" /> : <RiSearchLine size={18} />}
-                <span>Find Best Jobs</span>
-              </button>
-            </div>
-          </div>
-        </form>
- 
-        {!loading && !hasSearched && (
-          <div className="text-center max-w-6xl mx-auto my-12 flex flex-col items-center">
-            <div className="w-16 h-16 rounded-2xl flex items-center justify-center bg-purple-500/10 text-purple-400 text-3xl mb-4 border border-purple-500/20 shadow-[0_0_15px_rgba(168,85,247,0.15)]">
-              <RiSearchLine />
-            </div>
-            <h3 className="text-2xl font-black text-white mb-2 tracking-tight">Search to Find Your Perfect Match</h3>
-            <p className="text-gray-400 text-sm max-w-2xl leading-relaxed mb-10">
-              Enter your professional skills, target job role, and years of experience above. Our AI agent will scan available roles and compute precise match percentages.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 w-full text-left">
-              {[
-                { title: '1. Input Skills', text: 'Enter multiple keywords separated by commas to align with ATS requirements.' },
-                { title: '2. Define Target', text: 'Specify your desired role title to match against industry vacancies.' },
-                { title: '3. Calculate Fit', text: 'Receive clear match scoring, missing skill lists, and gap explanations.' }
-              ].map((step, idx) => (
-                <div key={idx} className="p-6 rounded-2xl bg-white/[0.01] border border-white/5 shadow-sm hover:border-purple-500/20 hover:bg-white/[0.02] transition-all duration-300">
-                  <h4 className="text-sm font-bold text-purple-300 mb-2">{step.title}</h4>
-                  <p className="text-xs text-gray-500 leading-relaxed">{step.text}</p>
-                </div>
-              ))}
-            </div>
-          </div>
+        <div className="spacer" />
+        {(navState.fromResume || sessionStorage.getItem('careergpt_jobs_from_resume') === 'true') && (
+          <button type="button" className="btn ghost" onClick={() => navigate('/resume', { state: { restoreResumeState: true } })}>Back to Resume</button>
         )}
-
-        {loading && (
-          <div className="saas-card p-8 flex flex-col items-center gap-3 text-gray-400 mb-6">
-            <RiLoader4Line size={32} className="jobs-spin text-purple-500" />
-            <p className="text-sm font-semibold text-purple-300">Matching jobs with AI...</p>
-          </div>
-        )}
-
-        {!loading && errorMessage && (
-          <div className="bg-red-500/10 rounded-xl p-5 border border-red-500/20 shadow-sm mb-6">
-            <h3 className="text-sm font-bold text-red-400 mb-1">Unable to fetch jobs</h3>
-            <p className="text-sm text-red-300">{errorMessage}</p>
-          </div>
-        )}
-
-        {!loading && hasSearched && !errorMessage && (
-          <div className="flex justify-between items-center mb-6 flex-wrap gap-3">
-            <h2 className="text-xl font-bold text-white">Found {results.length} matching jobs</h2>
-            <div className="flex items-center gap-3">
-              {results.length > 0 && (
-                <span className="text-sm font-semibold text-purple-400">Sorted by match score</span>
-              )}
-              <button
-                id="ask-ai-mentor-btn"
-                type="button"
-                onClick={() => {
-                  navigate('/chatbot', {
-                    state: {
-                      fromFlow: true,
-                      prefillMessage: results.length > 0
-                        ? `I have ${results.length} job matches. My top match is "${results[0]?.title}" at ${results[0]?.matchScore}% match score. Why is my score this high/low and how can I improve it?`
-                        : 'Why is my job match score low and how can I improve it?',
-                    }
-                  });
-                }}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg border border-purple-500/30 bg-purple-500/10 text-purple-300 text-sm font-bold hover:bg-purple-500/20 hover:border-purple-500/50 transition-all shadow-sm"
-              >
-                <RiRobot2Line size={16} />
-                Ask AI Mentor
-              </button>
-            </div>
-          </div>
-        )}
-
-        {!loading && hasSearched && !errorMessage && results.length === 0 && (
-          <div className="saas-card p-8 text-center">
-            <h3 className="text-lg font-bold text-white mb-1">No data</h3>
-            <p className="text-sm text-gray-400">
-              No relevant jobs were found for your CV or current inputs. Try a broader role, different skills, or update your resume and search again.
-            </p>
-          </div>
-        )}
-
-        <div className="flex flex-col gap-5">
-          {results.map((job) => {
-            const expanded = expandedId === job.id;
-
-            return (
-              <div
-                key={job.id}
-                className="saas-card p-6 transition-all hover:border-purple-500/40 hover:shadow-[0_0_20px_rgba(168,85,247,0.15)]"
-              >
-                <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-                  <div className="flex gap-4">
-                    <div className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 bg-purple-500/20 text-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.2)]">
-                      <RiBriefcase4Line size={24} />
-                    </div>
-
-                    <div>
-                      <h3 className="text-xl font-extrabold text-white mb-1 tracking-tight">{job.title}</h3>
-                      <div className="flex flex-wrap gap-4 text-sm font-medium text-gray-400 mb-3">
-                        <span className="text-purple-300 font-bold">{job.company}</span>
-                        <span className="flex items-center gap-1">
-                          <RiMapPinLine />
-                          {job.location}
-                        </span>
-                        {job.salary && (
-                          <span className="flex items-center gap-1">
-                            <RiMoneyDollarCircleLine />
-                            {job.salary}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap gap-2 mb-2">
-                        {job.skills.map((skill) => (
-                          <span
-                            key={`${job.id}-${skill}`}
-                            className="px-3 py-1 rounded-full text-xs font-bold bg-purple-500/10 text-purple-300 border border-purple-500/20"
-                          >
-                            {skill}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col items-end shrink-0 min-w-35">
-                    <div className="text-3xl font-black text-fuchsia-400 mb-1">{job.matchScore}%</div>
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-2">Match Score</div>
-                    <div className="w-full h-1.5 rounded-full bg-white/5 mb-4 overflow-hidden">
-                      <div className="h-full rounded-full bg-gradient-to-r from-purple-500 to-fuchsia-500" style={{ width: `${job.matchScore}%` }} />
-                    </div>
-                    <button
-                      onClick={() => toggleExpand(job.id)}
-                      className="flex items-center gap-2 px-4 py-1.5 rounded-md border border-white/10 text-sm font-bold text-gray-400 hover:bg-white/5 hover:text-purple-400 hover:border-purple-500/30 transition-all shadow-sm"
-                    >
-                      {expanded ? 'View Less' : 'View More'}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-4 p-3 rounded-lg flex items-start gap-2 text-sm font-medium bg-purple-500/5 border border-purple-500/20 text-purple-200">
-                  <RiSparklingLine className="mt-0.5 shrink-0 text-fuchsia-400" />
-                  {job.explanation}
-                </div>
-
-                <div
-                  className={`grid transition-all duration-300 ease-in-out ${expanded ? 'grid-rows-[1fr] opacity-100 mt-4' : 'grid-rows-[0fr] opacity-0 mt-0'}`}
-                >
-                  <div className="overflow-hidden">
-                    <div className="p-4 rounded-lg border border-white/5 bg-white/5">
-                      <h4 className="text-sm font-extrabold text-gray-200 mb-2">Job Description</h4>
-                      <p className="text-sm text-gray-400 leading-relaxed mb-4">{job.description}</p>
-
-                      <h4 className="text-sm font-extrabold text-gray-200 mb-2">Requirements</h4>
-                      <ul className="text-sm text-gray-400 space-y-1 mb-4 list-disc list-inside">
-                        {job.requirements.map((req) => (
-                          <li key={`${job.id}-${req}`}>{req}</li>
-                        ))}
-                      </ul>
-
-                      <div className="text-sm font-semibold text-gray-400">
-                        Salary: <span className="text-purple-400">{job.salary || 'Not specified'}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+        <div className="seg" role="group" aria-label="Job views">
+          <button type="button" aria-pressed={tab === 'find'} onClick={() => setTab('find')}>Find matches</button>
+          <button type="button" aria-pressed={tab === 'saved'} onClick={() => setTab('saved')}>Saved ({saved.length})</button>
         </div>
       </div>
-    </div>
+
+      <div className="stack">
+        {resumeProfile === null && (
+          <div className="banner">
+            <div className="grow">
+              <h3>Add your resume to get matched</h3>
+              <p>Analyze your resume first and this page can fill in your real skills for you. You can also type them in below.</p>
+            </div>
+            <button className="btn" type="button" onClick={() => navigate('/resume')}>Go to Resume Analyzer</button>
+          </div>
+        )}
+
+        {tab === 'find' && (
+          <form className="card" onSubmit={(e) => { e.preventDefault(); void runMatch(); }}>
+            <div className="row-between" style={{ marginBottom: 14 }}>
+              <h3 style={{ margin: 0 }}>What should we match?</h3>
+              {resumeProfile && (
+                <button type="button" className="btn ghost small" onClick={() => applyProfile(resumeProfile)}>Use my resume</button>
+              )}
+            </div>
+            <div className="grid2">
+              <div className="field">
+                <label htmlFor="jm-skills">Skills <span className="opt">(comma-separated)</span></label>
+                <input id="jm-skills" className="input" type="text" value={skillsInput} onChange={(e) => setSkillsInput(e.target.value)} placeholder="React, TypeScript, Node.js" />
+              </div>
+              <div className="field">
+                <label htmlFor="jm-role">Target role</label>
+                <input id="jm-role" className="input" type="text" value={targetRole} onChange={(e) => setTargetRole(e.target.value)} placeholder="Frontend Developer" />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label htmlFor="jm-exp">Years of experience</label>
+                <input id="jm-exp" className="input" type="number" min="0" value={experience} onChange={(e) => setExperience(e.target.value)} placeholder="2" />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+                <button type="submit" className="btn" style={{ width: '100%' }} disabled={loading}>{loading && <Spinner />}{loading ? 'Matching…' : 'Find best jobs'}</button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {tab === 'find' && loading && (
+          <div className="card" style={{ textAlign: 'center', padding: '34px 20px' }}>
+            <span className="spinner on" style={{ width: 28, height: 28, borderWidth: 3, borderColor: 'var(--teal-line)', borderTopColor: 'var(--teal)' }} />
+            <p style={{ margin: '12px 0 0', color: 'var(--muted)', fontWeight: 600 }}>Matching jobs…</p>
+          </div>
+        )}
+
+        {tab === 'find' && !loading && errorMessage && (
+          <div className="card" style={{ borderColor: '#e5b3af', background: 'var(--red-soft)' }}>
+            <h3 style={{ color: 'var(--red)' }}>Unable to fetch jobs</h3>
+            <p className="hint">{errorMessage}</p>
+          </div>
+        )}
+
+        {tab === 'find' && !loading && !hasSearched && !errorMessage && (
+          <Empty icon={ICONS.jobs} title="Search to find your best matches" text="Enter your skills, target role and years of experience above. We score each role by how well your skills fit." />
+        )}
+
+        {tab === 'find' && !loading && hasSearched && !errorMessage && results.length === 0 && (
+          <Empty title="No matching roles found" text="Try a broader role, different skills, or update your resume and search again." />
+        )}
+
+        {tab === 'saved' && saved.length === 0 && (
+          <Empty icon={ICONS.jobs} title="No saved jobs yet" text="Tap Save on any match and it will wait for you here. Saved jobs are stored on this device." />
+        )}
+
+        {shown.length > 0 && !loading && (
+          <>
+            <div className="row-between">
+              <span style={{ color: 'var(--faint)', fontSize: 13 }}>
+                {tab === 'saved' ? `${saved.length} saved` : `${results.length} match${results.length === 1 ? '' : 'es'} · sorted by match score`}
+              </span>
+              {tab === 'find' && (
+                <button type="button" className="btn ghost small" onClick={() => navigate('/chatbot', { state: { fromFlow: true, prefillMessage: `I have ${results.length} job matches. My top match is "${results[0]?.title}" at ${results[0]?.matchScore}% match score. Why is my score this high/low and how can I improve it?` } })}>Ask the career chatbot</button>
+              )}
+            </div>
+            <div className="job-grid">
+              {shown.map((job) => {
+                const open = expandedId === job.id;
+                const isSaved = savedIds.has(job.id);
+                return (
+                  <div className="job-card" key={job.id}>
+                    <div className="job-top">
+                      <span className="job-logo" aria-hidden="true">{initials(job.company || job.title)}</span>
+                      <div style={{ minWidth: 0 }}>
+                        <h3>{job.title}</h3>
+                        <p className="co">{job.company}</p>
+                      </div>
+                      <div className="match"><b>{job.matchScore}%</b><span>match</span></div>
+                    </div>
+                    <div className="job-meta">
+                      {job.location && <span>{job.location}</span>}
+                      {job.salary && <span>{job.salary}</span>}
+                    </div>
+                    <div className="chips">
+                      {job.skills.map((sk) => (
+                        <span key={`${job.id}-${sk}`} className={`chip${job.matchedSkills?.includes(sk) ? ' ok' : ''}`}>{sk}</span>
+                      ))}
+                    </div>
+                    <p className="hint">{job.explanation}</p>
+                    {open && (
+                      <div style={{ background: 'var(--cream)', border: '1px solid var(--line)', borderRadius: 11, padding: 14 }}>
+                        <b style={{ fontSize: 13.5 }}>Job description</b>
+                        <p className="hint" style={{ margin: '4px 0 12px' }}>{job.description}</p>
+                        <b style={{ fontSize: 13.5 }}>Requirements</b>
+                        <ul style={{ margin: '6px 0 0', paddingLeft: 18, color: 'var(--muted)', fontSize: 13.5, lineHeight: 1.6 }}>
+                          {job.requirements.map((req) => <li key={`${job.id}-${req}`}>{req}</li>)}
+                        </ul>
+                      </div>
+                    )}
+                    <div className="job-foot">
+                      <button className="btn ghost small" type="button" onClick={() => toggleExpand(job.id)} aria-expanded={open}>{open ? 'View less' : 'View details'}</button>
+                      <button className="btn ghost small save-btn" type="button" aria-pressed={isSaved} onClick={() => toggleSave(job)}>{isSaved ? 'Saved ✓' : 'Save'}</button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+    </AppShell>
   );
 };
 

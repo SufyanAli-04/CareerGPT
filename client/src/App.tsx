@@ -1,8 +1,8 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './routes/ProtectedRoute';
 import PublicRoute from './routes/PublicRoute';
 import { landingRoute } from './routes/landingRoute';
@@ -15,12 +15,11 @@ import TermsOfService from './pages/TermsOfService';
 import CookiePolicy from './pages/CookiePolicy';
 import HelpCenter from './pages/HelpCenter';
 import BookSession from './pages/BookSession';
+import Pricing from './pages/Pricing';
+import NotFound from './pages/NotFound';
 
 // ─── App Routes ───────────────────────────────────────────────────────────────
 const AppRoutes: React.FC = () => {
-  const { isAuthenticated } = useAuth();
-
-
   return (
     <Routes>
       {/* Public Routes */}
@@ -40,6 +39,7 @@ const AppRoutes: React.FC = () => {
       {/* Landing Page */}
       <Route path={landingRoute.path} element={landingRoute.element} />
       <Route path="/book-session" element={<BookSession />} />
+      <Route path="/pricing" element={<Pricing />} />
 
       {/* General Public Pages */}
       <Route path="/privacy" element={<PrivacyPolicy />} />
@@ -47,8 +47,8 @@ const AppRoutes: React.FC = () => {
       <Route path="/cookies" element={<CookiePolicy />} />
       <Route path="/help" element={<HelpCenter />} />
 
-      {/* Default redirect for unknown paths */}
-      <Route path="*" element={<Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />} />
+      {/* Unknown paths */}
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 };

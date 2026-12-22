@@ -5,7 +5,8 @@ import { useAuth } from '../../context/AuthContext';
 import { formatDate } from '../../utils/helpers';
 import { resumeService } from '../../services/resumeService';
 import { getRoadmaps } from '../../services/roadmapService';
-import { ICONS, TOOLS } from '../../components/Light/DashboardShell';
+import { ICONS } from '../../components/Light/icons';
+import { TOOLS } from '../../components/Light/SideNav';
 import NotificationBell from '../../components/Light/NotificationBell';
 import { SampleReport } from '../../components/Light';
 
