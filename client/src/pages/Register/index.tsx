@@ -1,376 +1,159 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { RiUser3Line, RiMailLine, RiLockLine, RiArrowLeftLine, RiArrowLeftSLine, RiArrowRightSLine } from 'react-icons/ri';
-import { FaGoogle } from 'react-icons/fa';
-import { successToast, errorToast, warningToast } from '../../utils/toast';
-import robotImage from '../../assets/images/robot.png';
+import { useLightPage } from '../../hooks/useLightPage';
+import { AuthShell, Banner, PasswordInput, SampleReport } from '../../components/Light';
+import '../../styles/theme.css';
 
-const showcaseSlides = [
-  {
-    title: "A career companion that adapts to how you grow.",
-    description: "CareerGPT helps you focus, improve, and get interview-ready one smart session at a time."
-  },
-  {
-    title: "Optimize your resume for ATS algorithms.",
-    description: "Instantly scan your CV, target weak areas, and score higher matching your dream job description."
-  },
-  {
-    title: "Simulate real interviews with AI coaches.",
-    description: "Practice custom role-based questions, receive immediate scoring, and get detailed tips to improve."
-  }
-];
+type Errors = Partial<Record<'name' | 'email' | 'password' | 'confirm' | 'terms', string>>;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const GUEST_EMAIL = 'guest@careergpt.com';
+const GUEST_PASSWORD = 'google_oauth_mock_password_123!';
+
+const strengthOf = (pw: string) => {
+  let s = 0;
+  if (pw.length >= 8) s++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) s++;
+  if (/\d/.test(pw)) s++;
+  if (/[^A-Za-z0-9]/.test(pw) || pw.length >= 12) s++;
+  return s;
+};
+const STRENGTH_HINT = ['Use 8+ characters with a mix of letters and numbers.', 'Weak. Add more characters.', 'Fair. Add numbers or capitals.', 'Good.', 'Strong.'];
 
 const Register: React.FC = () => {
-  const [form, setForm] = useState(() => {
-    const saved = sessionStorage.getItem('register_form_draft');
-    return saved ? JSON.parse(saved) : { name: '', email: '', password: '', confirm: '' };
-  });
-  const [loading, setLoading] = useState(false);
-  const [agreed, setAgreed] = useState(() => {
-    const saved = sessionStorage.getItem('register_agreed_draft');
-    return saved ? JSON.parse(saved) : false;
-  });
-  const isSubmittingRef = useRef(false);
+  useLightPage();
   const { register, login } = useAuth();
   const navigate = useNavigate();
+  const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
+  const [agreed, setAgreed] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
+  const [banner, setBanner] = useState<{ text: React.ReactNode } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [guestLoading, setGuestLoading] = useState(false);
+  const busy = useRef(false);
 
-  const handleGoogleSignIn = async (email: string, name: string) => {
-    if (!email || !name) {
-      errorToast('Please enter both name and email');
-      return;
-    }
-    setLoading(true);
-    try {
-      sessionStorage.removeItem('just_signed_up');
-      await register(name, email, 'google_oauth_mock_password_123!', 'Guest');
-      successToast('Guest Sign In Successful! 🎉');
-      navigate('/resume');
-    } catch (err: any) {
-      try {
-        const loggedUser = await login(email, 'google_oauth_mock_password_123!');
-        sessionStorage.removeItem('just_signed_up');
-        successToast('Guest Log In Successful! Welcome back.');
-        if (loggedUser?.userRole === 'Admin') {
-          navigate('/admin/dashboard');
-        } else {
-          if (loggedUser?.userRole === 'Guest') {
-            navigate('/resume');
-          } else {
-            navigate('/dashboard');
-          }
-        }
-      } catch (loginErr: any) {
-        errorToast(err?.response?.data?.message || 'Failed to authenticate.');
-      }
-    } finally {
-      setLoading(false);
-    }
+  const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const strength = strengthOf(form.password);
+
+  const validate = (): Errors => {
+    const e: Errors = {};
+    if (!form.name.trim()) e.name = 'Enter your full name.';
+    if (!EMAIL_RE.test(form.email.trim())) e.email = 'Enter a valid email address.';
+    if (form.password.length < 8) e.password = 'Password must be at least 8 characters.';
+    if (form.confirm !== form.password || !form.confirm) e.confirm = "Passwords don't match.";
+    if (!agreed) e.terms = 'Accept the terms to continue.';
+    return e;
   };
 
-  const [activeSlide, setActiveSlide] = useState(0);
-  const directionRef = useRef<'forward' | 'backward'>('forward');
+  const handleSubmit = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (busy.current) return;
+    setBanner(null);
+    const e = validate();
+    setErrors(e);
+    if (Object.keys(e).length) return;
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setActiveSlide((prev) => {
-        if (directionRef.current === 'forward') {
-          if (prev === showcaseSlides.length - 1) {
-            directionRef.current = 'backward';
-            return prev - 1;
-          }
-          return prev + 1;
-        } else {
-          if (prev === 0) {
-            directionRef.current = 'forward';
-            return prev + 1;
-          }
-          return prev - 1;
-        }
-      });
-    }, 4000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const handlePrev = () => {
-    setActiveSlide((prev) => {
-      const nextSlide = prev === 0 ? showcaseSlides.length - 1 : prev - 1;
-      if (nextSlide === 0) {
-        directionRef.current = 'forward';
-      } else if (nextSlide === showcaseSlides.length - 1) {
-        directionRef.current = 'backward';
-      }
-      return nextSlide;
-    });
-  };
-
-  const handleNext = () => {
-    setActiveSlide((prev) => {
-      const nextSlide = prev === showcaseSlides.length - 1 ? 0 : prev + 1;
-      if (nextSlide === 0) {
-        directionRef.current = 'forward';
-      } else if (nextSlide === showcaseSlides.length - 1) {
-        directionRef.current = 'backward';
-      }
-      return nextSlide;
-    });
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSubmittingRef.current || loading) return;
-
-    if (form.password !== form.confirm) { 
-      errorToast('Passwords do not match', 'auth-register-password-mismatch'); 
-      return; 
-    }
-    if (form.password.length < 6) { 
-      errorToast('Password must be at least 6 characters', 'auth-register-password-short'); 
-      return; 
-    }
-    if (!agreed) {
-      warningToast('Please accept Terms and Privacy Policy', 'auth-register-agree-terms');
-      return;
-    }
-
-    isSubmittingRef.current = true;
+    busy.current = true;
     setLoading(true);
     try {
       sessionStorage.setItem('just_signed_up', 'true');
-      await register(form.name, form.email, form.password);
-      
-      // Clean up form draft upon successful account creation
-      sessionStorage.removeItem('register_form_draft');
-      sessionStorage.removeItem('register_agreed_draft');
-
-      successToast('Account Created Successfully 🎉');
+      await register(form.name.trim(), form.email.trim(), form.password);
       navigate('/onboarding');
     } catch (err: any) {
       sessionStorage.removeItem('just_signed_up');
-      const errorMsg = err?.response?.data?.message;
-      const normalizedMessage = typeof errorMsg === 'string' ? errorMsg.toLowerCase() : '';
-
-      if (normalizedMessage.includes('already') || normalizedMessage.includes('exist')) {
-        warningToast('Already Registered, Please Login ⚠️', 'auth-register-already-exists');
+      const msg = err?.response?.data?.message;
+      const text = typeof msg === 'string' ? msg : 'Something went wrong creating your account. Try again.';
+      if (/already|exist/i.test(text)) {
+        setBanner({ text: <>An account with this email already exists. <Link to="/login">Sign in instead</Link>.</> });
       } else {
-        errorToast(typeof errorMsg === 'string' ? errorMsg : 'Registration failed', 'auth-register-failed');
+        setBanner({ text });
       }
     } finally {
-      isSubmittingRef.current = false;
+      busy.current = false;
       setLoading(false);
     }
   };
 
+  const handleGuest = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setGuestLoading(true);
+    setBanner(null);
+    try {
+      sessionStorage.removeItem('just_signed_up');
+      try {
+        await register('Guest User', GUEST_EMAIL, GUEST_PASSWORD, 'Guest');
+        navigate('/resume');
+      } catch {
+        const u = await login(GUEST_EMAIL, GUEST_PASSWORD);
+        navigate(u?.userRole === 'Admin' ? '/admin/dashboard' : u?.userRole === 'Guest' ? '/resume' : '/dashboard');
+      }
+    } catch (err: any) {
+      setBanner({ text: err?.response?.data?.message || 'Could not start guest mode. Try again.' });
+    } finally {
+      busy.current = false;
+      setGuestLoading(false);
+    }
+  };
+
+  const f = (k: keyof Errors) => `field${errors[k] ? ' invalid' : ''}`;
+
   return (
-    <div className="auth-page auth-page-signup" style={{ position: 'relative' }}>
-      <Link
-        to="/"
-        style={{
-          position: 'absolute',
-          top: '24px',
-          left: '24px',
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '8px',
-          fontSize: '14px',
-          fontWeight: 600,
-          color: 'rgba(255, 255, 255, 0.65)',
-          textDecoration: 'none',
-          padding: '8px 16px',
-          transition: 'all 0.2s',
-          zIndex: 10,
-        }}
-        className="hover:text-white/80!"
-      >
-        <RiArrowLeftLine size={16} /> Back to CareerGPT
-      </Link>
-      <div className="auth-card auth-card-signup">
-        <div className="auth-showcase">
-          <div className="auth-showcase-glow" />
-          <div className="auth-showcase-bot">
-            <img src={robotImage} alt="CareerGPT Robot" className="auth-showcase-robot-img" />
-          </div>
-          
-          <div className="slider-container">
-            <div
-              className="slider-track"
-              style={{
-                transition: 'transform 0.5s cubic-bezier(0.25, 1, 0.5, 1)',
-                transform: `translateX(-${activeSlide * 100}%)`,
-              }}
-            >
-              {showcaseSlides.map((slide, idx) => (
-                <div key={idx} className="slider-slide">
-                  <h2>{slide.title}</h2>
-                  <p>{slide.description}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="slider-controls">
-            <div className="auth-showcase-dots" style={{ marginTop: 0 }}>
-              {showcaseSlides.map((_, idx) => (
-                <span
-                  key={idx}
-                  className={idx === activeSlide ? 'active' : ''}
-                  onClick={() => setActiveSlide(idx)}
-                  style={{ cursor: 'pointer' }}
-                />
-              ))}
-            </div>
-
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button type="button" onClick={handlePrev} className="slider-arrow-btn">
-                <RiArrowLeftSLine size={18} />
-              </button>
-              <button type="button" onClick={handleNext} className="slider-arrow-btn">
-                <RiArrowRightSLine size={18} />
-              </button>
-            </div>
-          </div>
+    <AuthShell
+      heading="Know exactly why your resume isn't getting interviews."
+      lede="Upload your resume, pick a target role, and get a scored report: what matches, what's missing, and what to fix first."
+      report={<SampleReport title="Resume score" role="Sample report · Frontend Developer" />}
+      assurances={['Free first analysis', 'No credit card required', 'Delete your data anytime']}
+    >
+      <h2>Create your account</h2>
+      <p className="sub">Start with a free resume analysis. It takes about two minutes.</p>
+      {banner && <Banner kind="error">{banner.text}</Banner>}
+      <form onSubmit={handleSubmit} noValidate>
+        <div className={f('name')}>
+          <label htmlFor="reg-name">Full name</label>
+          <input type="text" id="reg-name" autoComplete="name" placeholder="e.g. Sufyan Ali" value={form.name} onChange={(e) => set('name')(e.target.value)} />
+          <p className="err">{errors.name}</p>
         </div>
-
-        <div className="auth-panel auth-panel-signup">
-          <div className="auth-panel-inner">
-            <p className="auth-logo-lite">CareerGPT</p>
-            <h1 className="auth-title-dark">Welcome to CareerGPT!</h1>
-            <p className="auth-subtitle-dark">
-              Create a free account to save progress, unlock personalized guidance, and access all modules.
-            </p>
-
-            <div className="auth-social-row">
-              <button
-                type="button"
-                onClick={() => handleGoogleSignIn('guest@careergpt.com', 'Guest User')}
-                disabled={loading}
-                className="auth-social-btn hover:border-purple-500/50 hover:bg-white/5 transition-all cursor-pointer disabled:opacity-50"
-              >
-                <FaGoogle className="text-purple-400" /> Continue as a Guest
-              </button>
-              <button
-                type="button"
-                disabled
-                className="auth-social-btn opacity-60 cursor-not-allowed relative"
-                title="Apple Sign-In is coming soon!"
-              >
-                <FaGoogle /> Continue with Google
-                <span className="absolute -top-2 -right-2 px-1.5 py-0.5 text-[8px] font-extrabold bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-full uppercase tracking-wider scale-90 shadow-[0_0_10px_rgba(168,85,247,0.4)]">
-                  Coming Soon
-                </span>
-              </button>
-            </div>
-
-            <div className="auth-divider"><span>or sign up with</span></div>
-
-            <form onSubmit={handleSubmit} className="auth-form auth-form-light">
-              <label className="auth-input-wrap auth-input-wrap-light">
-                <RiUser3Line size={16} />
-                <input
-                  type="text"
-                  placeholder="Full Name"
-                  value={form.name}
-                  onChange={(e) => {
-                    const newForm = { ...form, name: e.target.value };
-                    setForm(newForm);
-                    sessionStorage.setItem('register_form_draft', JSON.stringify(newForm));
-                  }}
-                  required
-                />
-              </label>
-
-              <label className="auth-input-wrap auth-input-wrap-light">
-                <RiMailLine size={16} />
-                <input
-                  type="email"
-                  placeholder="Email"
-                  value={form.email}
-                  onChange={(e) => {
-                    const newForm = { ...form, email: e.target.value };
-                    setForm(newForm);
-                    sessionStorage.setItem('register_form_draft', JSON.stringify(newForm));
-                  }}
-                  required
-                />
-              </label>
-
-              <label className="auth-input-wrap auth-input-wrap-light">
-                <RiLockLine size={16} />
-                <input
-                  type="password"
-                  placeholder="Password"
-                  value={form.password}
-                  onChange={(e) => {
-                    const newForm = { ...form, password: e.target.value };
-                    setForm(newForm);
-                    sessionStorage.setItem('register_form_draft', JSON.stringify(newForm));
-                  }}
-                  required
-                />
-              </label>
-
-              <label className="auth-input-wrap auth-input-wrap-light">
-                <RiLockLine size={16} />
-                <input
-                  type="password"
-                  placeholder="Confirm Password"
-                  value={form.confirm}
-                  onChange={(e) => {
-                    const newForm = { ...form, confirm: e.target.value };
-                    setForm(newForm);
-                    sessionStorage.setItem('register_form_draft', JSON.stringify(newForm));
-                  }}
-                  required
-                />
-              </label>
-
-              <div className="auth-check-row" style={{ display: 'flex', alignItems: 'center', gap: '8px', pointerEvents: 'auto' }}>
-                <input
-                  type="checkbox"
-                  id="agree-checkbox"
-                  checked={agreed}
-                  onChange={(e) => {
-                    setAgreed(e.target.checked);
-                    sessionStorage.setItem('register_agreed_draft', JSON.stringify(e.target.checked));
-                  }}
-                  style={{ cursor: 'pointer' }}
-                />
-                <span style={{ fontSize: '13px', color: 'rgba(92, 87, 87, 0.7)', pointerEvents: 'auto' }}>
-                  I agree to{' '}
-                  <Link
-                    to="/terms"
-                    style={{ color: '#D946EF', textDecoration: 'underline', cursor: 'pointer', zIndex: 10, position: 'relative' }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                    }}
-                  >
-                    Terms and Conditions
-                  </Link>{' '}
-                  and{' '}
-                  <Link
-                    to="/privacy"
-                    style={{ color: '#D946EF', textDecoration: 'underline', cursor: 'pointer', zIndex: 10, position: 'relative' }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                    }}
-                  >
-                    Privacy Policy
-                  </Link>
-                </span>
-              </div>
-
-              <button type="submit" disabled={loading} className="auth-submit-btn auth-submit-btn-blue">
-                {loading ? 'Creating Account...' : 'Sign Up'}
-              </button>
-            </form>
-
-            <p className="auth-switch-text auth-switch-text-dark">
-              Already have an account? <Link to="/login">I have an account</Link>
-            </p>
-          </div>
+        <div className={f('email')}>
+          <label htmlFor="reg-email">Email</label>
+          <input type="email" id="reg-email" autoComplete="email" placeholder="you@example.com" value={form.email} onChange={(e) => set('email')(e.target.value)} />
+          <p className="err">{errors.email}</p>
         </div>
-      </div>
-    </div>
+        <div className={f('password')}>
+          <label htmlFor="reg-pass">Password</label>
+          <PasswordInput id="reg-pass" autoComplete="new-password" placeholder="At least 8 characters" value={form.password} onChange={set('password')} />
+          <div className="strength" aria-hidden="true">
+            {[0, 1, 2, 3].map((i) => (
+              <i key={i} className={i < strength ? `on${strength <= 1 ? ' weak' : ''}` : ''} />
+            ))}
+          </div>
+          <p className="hint">{form.password ? STRENGTH_HINT[strength] : STRENGTH_HINT[0]}</p>
+          <p className="err">{errors.password}</p>
+        </div>
+        <div className={f('confirm')}>
+          <label htmlFor="reg-confirm">Confirm password</label>
+          <PasswordInput id="reg-confirm" autoComplete="new-password" placeholder="Repeat your password" value={form.confirm} onChange={set('confirm')} />
+          <p className="err">{errors.confirm}</p>
+        </div>
+        <label className={`terms${errors.terms ? ' invalid' : ''}`}>
+          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          <span>
+            I agree to the <Link className="link" to="/terms" target="_blank">Terms of Service</Link> and{' '}
+            <Link className="link" to="/privacy" target="_blank">Privacy Policy</Link>.
+          </span>
+        </label>
+        <button type="submit" className="btn btn-primary" disabled={loading || guestLoading}>
+          {loading ? <><span className="spinner" aria-hidden="true" />Creating account…</> : 'Create account'}
+        </button>
+      </form>
+      <div className="divider">or</div>
+      <button type="button" className="btn btn-ghost" onClick={handleGuest} disabled={loading || guestLoading}>
+        {guestLoading ? <><span className="spinner" aria-hidden="true" />Starting guest mode…</> : 'Continue as guest'}
+      </button>
+      <p className="guest-note">Guest mode runs one analysis. Nothing is saved.</p>
+      <p className="switch-line">Already have an account? <Link className="link" to="/login">Sign in</Link></p>
+    </AuthShell>
   );
 };
 

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
@@ -7,9 +7,14 @@ const ProtectedRoute: React.FC = () => {
   const location = useLocation();
   const { isAuthenticated, loading } = useAuth();
 
+  // Remember whether this visit was ever signed in, so that signing out
+  // (authenticated -> not authenticated) doesn't read as "you forgot to log in".
+  const wasAuthenticated = useRef(false);
+  if (isAuthenticated) wasAuthenticated.current = true;
+
   useEffect(() => {
-    // Only warn when we're certain they're not authenticated (not just loading)
-    if (!loading && !isAuthenticated) {
+    // Warn only when someone opens a protected page directly without a session
+    if (!loading && !isAuthenticated && !wasAuthenticated.current) {
       toast.warning('Please login first ⚠️', { toastId: 'auth-required' });
     }
   }, [loading, isAuthenticated]);
@@ -19,7 +24,13 @@ const ProtectedRoute: React.FC = () => {
   if (loading) return null;
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={wasAuthenticated.current ? { signedOut: true } : { from: location }}
+      />
+    );
   }
 
   return <Outlet />;

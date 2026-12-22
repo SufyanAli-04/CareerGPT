@@ -220,6 +220,8 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
       name,
       currentRole,
       targetRole,
+      experienceLevel,
+      goals,
       avatar,
       firstName,
       lastName,
@@ -237,6 +239,8 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
     if (name !== undefined) user.name = name;
     if (currentRole !== undefined) user.currentRole = currentRole;
     if (targetRole !== undefined) user.targetRole = targetRole;
+    if (typeof experienceLevel === 'string') user.experienceLevel = experienceLevel.slice(0, 60);
+    if (Array.isArray(goals)) user.goals = goals.filter((g: unknown) => typeof g === 'string').slice(0, 8).map((g: string) => g.slice(0, 60));
     if (avatar !== undefined) user.avatar = avatar;
     if (firstName !== undefined) user.firstName = firstName;
     if (lastName !== undefined) user.lastName = lastName;
@@ -260,6 +264,8 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
         avatar: updatedUser.avatar,
         currentRole: updatedUser.currentRole,
         targetRole: updatedUser.targetRole,
+        experienceLevel: updatedUser.experienceLevel,
+        goals: updatedUser.goals,
         firstName: updatedUser.firstName,
         lastName: updatedUser.lastName,
         dateOfBirth: updatedUser.dateOfBirth,

@@ -6,6 +6,8 @@ export interface User {
   avatar?: string;
   currentRole?: string;
   targetRole?: string;
+  experienceLevel?: string;
+  goals?: string[];
   firstName?: string;
   lastName?: string;
   dateOfBirth?: string;

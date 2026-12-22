@@ -1,134 +1,93 @@
 import React, { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { RiMailLine, RiLockLine, RiSparkling2Line, RiArrowLeftLine } from 'react-icons/ri';
-import { successToast, errorToast } from '../../utils/toast';
-import robotImage from '../../assets/images/robot_signin.png';
+import { useLightPage } from '../../hooks/useLightPage';
+import { AuthShell, Banner, PasswordInput, SampleReport } from '../../components/Light';
+import '../../styles/theme.css';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const Login: React.FC = () => {
-  const [form, setForm] = useState({ email: '', password: '' });
-  const [loading, setLoading] = useState(false);
-  const isSubmittingRef = useRef(false);
+  useLightPage();
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const signedOut = (location.state as { signedOut?: boolean } | null)?.signedOut;
+  const [form, setForm] = useState({ email: '', password: '' });
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const busy = useRef(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (busy.current) return;
+    setError('');
+    const e: typeof errors = {};
+    if (!EMAIL_RE.test(form.email.trim())) e.email = 'Enter a valid email address.';
+    if (!form.password) e.password = 'Enter your password.';
+    setErrors(e);
+    if (Object.keys(e).length) return;
 
-    // Block double-submit clicks while request is in flight.
-    if (isSubmittingRef.current || loading) return;
-
-    isSubmittingRef.current = true;
+    busy.current = true;
     setLoading(true);
     try {
-      const user = await login(form.email, form.password);
-      successToast('Login Successful ✅');
-      if (user?.userRole === 'Admin') {
-        navigate('/admin/dashboard', { replace: true });
-      } else {
-        navigate('/dashboard');
-      }
+      const user = await login(form.email.trim(), form.password);
+      navigate(user?.userRole === 'Admin' ? '/admin/dashboard' : '/dashboard', { replace: true });
     } catch (err: any) {
-      const errorMsg = err?.response?.data?.message;
-      const normalizedMessage = typeof errorMsg === 'string' ? errorMsg.toLowerCase() : '';
-
-      if (normalizedMessage.includes('not found')) {
-        errorToast('User does not exist ', 'auth-login-not-found');
-      } else if (normalizedMessage.includes('password') || normalizedMessage.includes('invalid')) {
-        errorToast('Invalid Email or Password ', 'auth-login-invalid');
+      const status = err?.response?.status;
+      const msg = err?.response?.data?.message;
+      // Never reveal whether the email or the password was wrong.
+      if (status === 400 || status === 401 || status === 404) {
+        setError('Invalid email or password. Check both and try again.');
       } else {
-        errorToast(typeof errorMsg === 'string' ? errorMsg : 'Login failed ', 'auth-login-failed');
+        setError(typeof msg === 'string' ? msg : 'Could not sign in right now. Try again in a moment.');
       }
     } finally {
-      isSubmittingRef.current = false;
+      busy.current = false;
       setLoading(false);
     }
   };
 
   return (
-    <div className="auth-page auth-page-signin" style={{ position: 'relative' }}>
-      <Link
-        to="/signup"
-        style={{
-          position: 'absolute',
-          top: '24px',
-          left: '24px',
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '8px',
-          fontSize: '14px',
-          fontWeight: 600,
-          color: 'rgba(255, 255, 255, 0.65)',
-          textDecoration: 'none',
-          padding: '8px 16px',
-          transition: 'all 0.2s',
-          zIndex: 10,
-        }}
-        className=" hover:text-white/80!"
-      >
-        <RiArrowLeftLine size={16} /> Back to Sign Up
-      </Link>
-      <div className="auth-card auth-card-signin">
-        <div className="auth-illustration auth-illustration-signin">
-          <div className="auth-orbit auth-orbit-a" />
-          <div className="auth-orbit auth-orbit-b" />
-          <div className="auth-bot-wrap">
-            <div className="auth-bot">
-              <img src={robotImage} alt="CareerGPT Robot" className="auth-showcase-robot-img" />
-            </div>
-            <div className="auth-bubble auth-bubble-top">Hello, ready to boost your career?</div>
-            <div className="auth-bubble auth-bubble-bottom">
-              <strong>CareerGPT</strong>
-              <span>Your AI buddy is ready to help you.</span>
-            </div>
-          </div>
+    <AuthShell
+      heading="Pick up where your last report left off."
+      lede="Your analyses, roadmap, and interview practice are saved to your account."
+      report={
+        <SampleReport
+          title="Last resume score"
+          role="Sample report · Frontend Developer"
+          chipLabel="Next fixes"
+          chips={['Add TypeScript', 'Add REST APIs', 'Impact bullets ✓']}
+        />
+      }
+      assurances={['Reports saved to your account', 'Pick up your roadmap where you stopped', 'Delete your data anytime']}
+    >
+      <h2>Welcome back</h2>
+      <p className="sub">Sign in to see your reports and roadmap.</p>
+      {signedOut && !error && <Banner kind="success">You've been signed out.</Banner>}
+      {error && <Banner kind="error">{error}</Banner>}
+      <form onSubmit={handleSubmit} noValidate>
+        <div className={`field${errors.email ? ' invalid' : ''}`}>
+          <label htmlFor="login-email">Email</label>
+          <input type="email" id="login-email" autoComplete="email" placeholder="you@example.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <p className="err">{errors.email}</p>
         </div>
-
-        <div className="auth-panel auth-panel-signin">
-          <div className="auth-brand-mark">
-            <RiSparkling2Line />
-          </div>
-          <h1 className="auth-title">Welcome Back to <span>CareerGPT</span></h1>
-          <p className="auth-subtitle">Sign in to continue building your next career milestone.</p>
-
-          <form onSubmit={handleSubmit} className="auth-form">
-            <label className="auth-input-wrap">
-              <RiMailLine size={16} />
-              <input
-                type="email"
-                placeholder="Enter your email"
-                value={form.email}
-                onChange={(e) => {
-                  setForm({ ...form, email: e.target.value });
-                }}
-                required
-              />
-            </label>
-
-            <label className="auth-input-wrap">
-              <RiLockLine size={16} />
-              <input
-                type="password"
-                placeholder="Enter your password"
-                value={form.password}
-                onChange={(e) => {
-                  setForm({ ...form, password: e.target.value });
-                }}
-                required
-              />
-            </label>
-
-            <button type="submit" disabled={loading} className="auth-submit-btn">
-              {loading ? 'Signing In...' : 'Sign In'}
-            </button>
-          </form>
-
-          <p className="auth-switch-text">
-            Don&apos;t have an account? <Link to="/signup">Sign Up</Link>
-          </p>
+        <div className={`field${errors.password ? ' invalid' : ''}`}>
+          <label htmlFor="login-pass">Password</label>
+          <PasswordInput id="login-pass" autoComplete="current-password" placeholder="Your password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} />
+          <p className="err">{errors.password}</p>
         </div>
-      </div>
-    </div>
+        <div className="row-between">
+          <span />
+          <Link className="link" to="/forgot-password">Forgot password?</Link>
+        </div>
+        <button type="submit" className="btn btn-primary" disabled={loading}>
+          {loading ? <><span className="spinner" aria-hidden="true" />Signing in…</> : 'Sign in'}
+        </button>
+      </form>
+      <p className="switch-line">Don't have an account? <Link className="link" to="/signup">Create one</Link></p>
+    </AuthShell>
   );
 };
 

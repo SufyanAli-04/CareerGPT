@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { stripeService } from '../../services/stripeService';
 import { successToast, errorToast } from '../../utils/toast';
 import DashboardContent from './DashboardContent';
+import DashboardShell from '../../components/Light/DashboardShell';
 
 const Dashboard: React.FC = () => {
   const { user, updateUser } = useAuth();
@@ -57,12 +58,12 @@ const Dashboard: React.FC = () => {
 
   if (user?.userRole === 'Admin') {
     return (
-      <div className="fixed inset-0 bg-[#0c0d16] z-[9999] flex flex-col items-center justify-center text-white px-6">
-        <div className="text-center space-y-6">
-          <div className="w-14 h-14 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto" />
-          <div className="space-y-1">
-            <h3 className="text-xl font-bold">Redirecting to Admin Portal</h3>
-            <p className="text-sm text-gray-400">Loading secure admin dashboard telemetry... 🔒</p>
+      <div className="ct">
+        <div className="verify">
+          <div>
+            <span className="spinner" aria-hidden="true" />
+            <h3>Redirecting to the admin portal</h3>
+            <p style={{ color: 'var(--muted)', margin: 0 }}>One moment…</p>
           </div>
         </div>
       </div>
@@ -70,22 +71,18 @@ const Dashboard: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen">
+    <DashboardShell>
       {isVerifying && (
-        <div className="fixed inset-0 bg-[#0c0d16]/95 z-[9999] flex flex-col items-center justify-center text-white px-6">
-          <div className="text-center space-y-6">
-            <div className="w-14 h-14 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto" />
-            <div className="space-y-1">
-              <h3 className="text-xl font-bold">Verifying Subscription</h3>
-              <p className="text-sm text-gray-400">Confirming payment transaction with Stripe secure portal... 🔒</p>
-            </div>
+        <div className="verify">
+          <div>
+            <span className="spinner" aria-hidden="true" />
+            <h3>Verifying your subscription</h3>
+            <p style={{ color: 'var(--muted)', margin: 0 }}>Confirming your payment with Stripe…</p>
           </div>
         </div>
       )}
-      <div className="mx-auto max-w-[1680px]">
-        <DashboardContent />
-      </div>
-    </div>
+      <DashboardContent />
+    </DashboardShell>
   );
 };
 

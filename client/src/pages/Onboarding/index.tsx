@@ -1,142 +1,209 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useAuth } from '../../context/AuthContext';
-import { RiUser3Line, RiBuilding4Line, RiArrowRightLine, RiArrowLeftLine, RiLoader4Line } from 'react-icons/ri';
+import { authService } from '../../services/authService';
+import { stripeService } from '../../services/stripeService';
+import { useLightPage } from '../../hooks/useLightPage';
+import { Banner, Wordmark } from '../../components/Light';
+import '../../styles/theme.css';
+
+type Step = 'about' | 'plan';
+
+const LEVELS = ['Student', 'Fresh graduate', '1–3 years', '3–7 years', '7+ years', 'Switching careers'];
+const GOALS = ['First job', 'Switching roles', 'Interview prep', 'Remote work'];
+
+const PLANS = [
+  { key: 'Free Tier', name: 'Free', price: '$0', per: ' / forever', features: ['1 resume analysis', 'ATS match score', 'Missing-keyword list'], cta: 'Start free', featured: true },
+  { key: 'CareerGPT Advance', name: 'Advance', price: '$19', per: ' / month', features: ['Unlimited analyses', 'Job matcher', 'Career roadmap'], cta: 'Choose Advance' },
+  { key: 'CareerGPT Pro', name: 'Pro', price: '$49', per: ' / month', features: ['Everything in Advance', 'Mock interviews', 'Priority support'], cta: 'Choose Pro' },
+];
+
+const Check = () => (
+  <svg width="13" height="13" viewBox="0 0 12 12" fill="none"><path d="M2 6.5 4.8 9 10 3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+);
 
 const Onboarding: React.FC = () => {
-  const { logout, user } = useAuth();
+  useLightPage();
   const navigate = useNavigate();
-  const [roleType, setRoleType] = useState<'individual' | 'company'>('individual');
-  const [loading, setLoading] = useState(false);
+  const { user, updateUser } = useAuth();
+  const reduce = useReducedMotion();
 
-  const handleProceed = () => {
-    setLoading(true);
-    setTimeout(() => {
-      sessionStorage.removeItem('just_signed_up');
-      setLoading(false);
-      navigate('/pricing');
-    }, 1200);
+  const [step, setStep] = useState<Step>('about');
+  const [dir, setDir] = useState<1 | -1>(1); // 1 = forward, -1 = back
+  const [role, setRole] = useState(user?.targetRole || '');
+  const [level, setLevel] = useState(user?.experienceLevel || '1–3 years');
+  const [goals, setGoals] = useState<string[]>(user?.goals || []);
+  const [roleError, setRoleError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  // Height of the active panel, so the wizard container animates between the two step heights.
+  // A callback ref re-attaches the observer to whichever panel is currently mounted
+  // (with AnimatePresence mode="wait" the incoming panel mounts after the outgoing one leaves).
+  const [height, setHeight] = useState<number | 'auto'>('auto');
+  const roRef = useRef<ResizeObserver | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const panelRef = useCallback((el: HTMLDivElement | null) => {
+    roRef.current?.disconnect();
+    roRef.current = null;
+    if (!el) return;
+    setHeight(el.offsetHeight);
+    roRef.current = new ResizeObserver(() => setHeight(el.offsetHeight));
+    roRef.current.observe(el);
+  }, []);
+  useEffect(() => () => roRef.current?.disconnect(), []);
+
+  // Move focus to the new step's heading (keyboard / screen reader users).
+  useEffect(() => {
+    const t = setTimeout(() => headingRef.current?.focus({ preventScroll: true }), reduce ? 0 : 420);
+    return () => clearTimeout(t);
+  }, [step, reduce]);
+
+  const x = reduce ? 0 : 56;
+  const variants = {
+    enter: (d: number) => ({ opacity: 0, x: d * x }),
+    center: { opacity: 1, x: 0 },
+    exit: (d: number) => ({ opacity: 0, x: d * -x }),
   };
 
-  const handleBack = async () => {
-    sessionStorage.removeItem('just_signed_up');
-    await logout();
-    navigate('/register');
+  const toggleGoal = (g: string) =>
+    setGoals((cur) => (cur.includes(g) ? cur.filter((v) => v !== g) : [...cur, g]));
+
+  const goPlan = async () => {
+    if (!role.trim()) { setRoleError(true); return; }
+    setRoleError(false);
+    setError('');
+    setSaving(true);
+    try {
+      const res = await authService.updateProfile({ targetRole: role.trim(), experienceLevel: level, goals });
+      if (res.data?.user) updateUser(res.data.user);
+    } catch {
+      // Not fatal: they can set this later in Settings. Don't block onboarding on it.
+    } finally {
+      setSaving(false);
+    }
+    setDir(1);
+    setStep('plan');
   };
+
+  const goBack = () => { setDir(-1); setStep('about'); };
+
+  const choosePlan = async (key: string) => {
+    if (pending) return;
+    setError('');
+    setPending(key);
+    try {
+      if (key === 'Free Tier') {
+        const res = await authService.updateProfile({ plan: 'Free Tier' });
+        if (res.data?.user) updateUser(res.data.user);
+        sessionStorage.removeItem('just_signed_up');
+        navigate('/dashboard', { replace: true });
+      } else {
+        const res = await stripeService.createCheckoutSession(key);
+        if (res.data?.url) {
+          window.location.href = res.data.url;
+          return;
+        }
+        throw new Error('No checkout URL');
+      }
+    } catch (err: any) {
+      setError(err?.response?.data?.message || 'Could not start that plan. Try again, or pick the free plan and upgrade later.');
+      setPending(null);
+    }
+  };
+
+  const progress = step === 'about' ? 66.6 : 100;
+  const t = reduce ? { duration: 0 } : { duration: 0.42, ease: [0.22, 0.61, 0.36, 1] as const };
 
   return (
-    <div className="min-h-screen bg-[#030308] text-white relative overflow-hidden flex flex-col justify-between">
-      {/* Background Glows */}
-      <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-purple-600/10 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-blue-600/10 rounded-full blur-[120px] pointer-events-none" />
-
-      {/* Header */}
-      <header className="sticky top-0 z-50 border-b border-purple-500/10 bg-[#080410]/80 backdrop-blur-md">
-        <div className="mx-auto flex h-[65px] w-full max-w-[1400px] items-center justify-between px-6">
-          <div className="flex items-center gap-2">
-            <span className="text-xl font-bold saas-gradient-text">
-              CareerGPT
-            </span>
-          </div>
-          {user && (
-            <div className="text-sm text-gray-400">
-              Welcome, <strong className="text-white">{user.name}</strong>
-            </div>
-          )}
-        </div>
-      </header>
-
-      {/* Core Onboarding Card */}
-      <main className="flex-1 flex items-center justify-center px-6 py-12 relative z-10">
-        <div className="max-w-2xl w-full bg-[#0c0a18]/60 border border-purple-500/20 backdrop-blur-md rounded-3xl p-8 sm:p-12 shadow-2xl relative">
-          <div className="text-center mb-10">
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-white mb-3">
-              How will you use <span className="saas-gradient-text">CareerGPT</span>?
-            </h1>
-            <p className="text-gray-400 text-sm max-w-md mx-auto">
-              Select the option that best fits your workflow to tailor your career and recruiting dashboard experience.
-            </p>
+    <div className="ct">
+      <div className="onboard onboard-page">
+        <div className="onboard-in">
+          <div className="onboard-top">
+            <Wordmark />
+            {user?.name && <span className="hello">Signed in as <b>{user.name}</b></span>}
           </div>
 
-          {/* Individual vs Company Selector */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-10">
-            {/* Individual Card */}
-            <div
-              onClick={() => setRoleType('individual')}
-              className={`p-6 rounded-2xl border-2 transition-all cursor-pointer flex flex-col items-center text-center ${
-                roleType === 'individual'
-                  ? 'border-purple-500 bg-purple-500/10 shadow-[0_0_15px_rgba(168,85,247,0.2)]'
-                  : 'border-white/5 bg-white/[0.02] hover:border-purple-500/30'
-              }`}
-            >
-              <div className={`w-14 h-14 rounded-full flex items-center justify-center mb-4 ${
-                roleType === 'individual' ? 'bg-purple-500 text-white' : 'bg-white/5 text-gray-400'
-              }`}>
-                <RiUser3Line size={28} />
-              </div>
-              <h3 className="text-lg font-bold text-white mb-2">Individual</h3>
-              <p className="text-xs text-gray-400 leading-relaxed">
-                Optimize your ATS resume score, construct interactive learning roadmaps, and practice with real AI mock interviewers.
-              </p>
+          <div className="steps">
+            <div className="step done"><span className="n"><Check /></span>Account</div>
+            <div className="step-line done" />
+            <div className={`step ${step === 'about' ? 'now' : 'done'}`}>
+              <span className="n">{step === 'about' ? '2' : <Check />}</span>About you
             </div>
-
-            {/* Company Card */}
-            <div
-              onClick={() => setRoleType('company')}
-              className={`p-6 rounded-2xl border-2 transition-all cursor-pointer flex flex-col items-center text-center ${
-                roleType === 'company'
-                  ? 'border-purple-500 bg-purple-500/10 shadow-[0_0_15px_rgba(168,85,247,0.2)]'
-                  : 'border-white/5 bg-white/[0.02] hover:border-purple-500/30'
-              }`}
-            >
-              <div className={`w-14 h-14 rounded-full flex items-center justify-center mb-4 ${
-                roleType === 'company' ? 'bg-purple-500 text-white' : 'bg-white/5 text-gray-400'
-              }`}>
-                <RiBuilding4Line size={28} />
-              </div>
-              <h3 className="text-lg font-bold text-white mb-2">Company / Recruiter</h3>
-              <p className="text-xs text-gray-400 leading-relaxed">
-                Post job listings, screen target resumes with batch candidate evaluation, and deploy custom recruitment filters.
-              </p>
-            </div>
+            <div className={`step-line${step === 'plan' ? ' done' : ''}`} />
+            <div className={`step${step === 'plan' ? ' now' : ''}`}><span className="n">3</span>Plan</div>
           </div>
 
-          {/* Action Buttons */}
-          <div className="flex items-center justify-between gap-4 border-t border-white/5 pt-8">
-            <button
-              onClick={handleBack}
-              disabled={loading}
-              className="flex items-center gap-2 px-6 py-3 rounded-xl border border-white/10 hover:bg-white/5 text-gray-300 hover:text-white transition-all font-semibold text-sm cursor-pointer disabled:opacity-50 animate-hover"
-            >
-              <RiArrowLeftLine />
-              <span>Back</span>
-            </button>
+          <div className="progress" role="progressbar" aria-label="Onboarding progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
+            <motion.div className="progress-fill" initial={false} animate={{ width: `${progress}%` }} transition={t} />
+          </div>
 
-            <button
-              onClick={handleProceed}
-              disabled={loading}
-              className="flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white hover:shadow-lg hover:shadow-purple-600/25 transition-all font-semibold text-sm cursor-pointer min-w-[180px] disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <RiLoader4Line className="animate-spin text-lg" />
-                  <span>Loading...</span>
-                </>
+          <motion.div className="wizard" initial={false} animate={{ height }} transition={t}>
+            <AnimatePresence mode="wait" custom={dir} initial={false}>
+              {step === 'about' ? (
+                <motion.div key="about" ref={panelRef} custom={dir} variants={variants} initial="enter" animate="center" exit="exit" transition={{ ...t, duration: reduce ? 0 : 0.3 }}>
+                  <h2 tabIndex={-1} ref={headingRef}>Tell us about you</h2>
+                  <p className="sub">So your resume report and roadmap match the role you're aiming for. You can change this later in Settings.</p>
+
+                  <div className="two-col">
+                    <div className={`field${roleError ? ' invalid' : ''}`}>
+                      <label htmlFor="target-role">Target role</label>
+                      <input id="target-role" type="text" placeholder="e.g. Frontend Developer" value={role} onChange={(e) => { setRole(e.target.value); setRoleError(false); }} />
+                      <p className="err">Enter the role you're aiming for.</p>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="exp-level">Experience level</label>
+                      <select id="exp-level" value={level} onChange={(e) => setLevel(e.target.value)}>
+                        {LEVELS.map((l) => <option key={l}>{l}</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  <span className="goal-label" id="goal-label">What are you working toward? <span>Pick any that fit</span></span>
+                  <div className="goal-chips" role="group" aria-labelledby="goal-label">
+                    {GOALS.map((g) => (
+                      <button key={g} type="button" className="goal-chip" aria-pressed={goals.includes(g)} onClick={() => toggleGoal(g)}>{g}</button>
+                    ))}
+                  </div>
+
+                  <button className="btn btn-primary" onClick={goPlan} disabled={saving}>
+                    {saving ? <><span className="spinner" aria-hidden="true" />Saving…</> : 'Continue'}
+                  </button>
+                  <p className="continue-note">Next: choose a plan. The free plan needs no card.</p>
+                </motion.div>
               ) : (
-                <>
-                  <span>Proceed to payment</span>
-                  <RiArrowRightLine />
-                </>
+                <motion.div key="plan" ref={panelRef} custom={dir} variants={variants} initial="enter" animate="center" exit="exit" transition={{ ...t, duration: reduce ? 0 : 0.3 }}>
+                  <button className="back-step" onClick={goBack} disabled={!!pending}>← Back</button>
+                  <h2 tabIndex={-1} ref={headingRef}>Choose your plan</h2>
+                  <p className="sub">Start free. Upgrade only if you need more analyses. No card needed for the free plan.</p>
+                  {error && <Banner kind="error">{error}</Banner>}
+                  <div className="plans">
+                    {PLANS.map((p) => (
+                      <div className={`plan${p.featured ? ' featured' : ''}`} key={p.key}>
+                        {p.featured && <span className="tag">Start here</span>}
+                        <span className="pname" style={p.featured ? undefined : { marginTop: 27 }}>{p.name}</span>
+                        <span className="price">{p.price}<span>{p.per}</span></span>
+                        <ul>{p.features.map((f) => <li key={f}>{f}</li>)}</ul>
+                        <button
+                          className={`btn ${p.featured ? 'btn-primary' : 'btn-outline'}`}
+                          style={{ width: '100%' }}
+                          disabled={!!pending}
+                          onClick={() => choosePlan(p.key)}
+                        >
+                          {pending === p.key ? <><span className="spinner" aria-hidden="true" />Working…</> : p.cta}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="plan-note">Free takes you to your dashboard. Paid plans open secure checkout. You can change or cancel anytime in Settings.</p>
+                </motion.div>
               )}
-            </button>
-          </div>
+            </AnimatePresence>
+          </motion.div>
         </div>
-      </main>
-
-      {/* Footer */}
-      <footer className="py-6 border-t border-white/5 text-center text-xs text-gray-500 z-10">
-        © 2026 CareerGPT. All rights reserved.
-      </footer>
+      </div>
     </div>
   );
 };

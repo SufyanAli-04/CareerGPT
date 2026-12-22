@@ -8,6 +8,8 @@ export interface IUser extends Document {
   avatar?: string;
   currentRole?: string;
   targetRole?: string;
+  experienceLevel?: string;
+  goals?: string[];
   firstName?: string;
   lastName?: string;
   dateOfBirth?: string;
@@ -32,6 +34,8 @@ const UserSchema = new Schema<IUser>(
     avatar: { type: String, default: '' },
     currentRole: { type: String, default: '' },
     targetRole: { type: String, default: '' },
+    experienceLevel: { type: String, default: '' },
+    goals: { type: [String], default: [] },
     firstName: { type: String, default: '' },
     lastName: { type: String, default: '' },
     dateOfBirth: { type: String, default: '' },

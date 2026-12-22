@@ -40,7 +40,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
 
   const handleLogout = () => {
     logout();
-    navigate('/login', { replace: true });
+    navigate('/login', { replace: true, state: { signedOut: true } });
   };
 
   if (user?.userRole === 'Admin' && !location.pathname.startsWith('/admin') && !['/how-it-works', '/profile', '/settings'].includes(location.pathname)) {

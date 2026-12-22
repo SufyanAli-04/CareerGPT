@@ -18,7 +18,7 @@ import AdminJobs from '../pages/Admin/AdminJobs';
 import AdminBookings from '../pages/Admin/AdminBookings';
 
 export const protectedRouteConfig: RouteConfigItem[] = [
-  { path: '/dashboard', element: <MainLayout><Dashboard /></MainLayout> },
+  { path: '/dashboard', element: <Dashboard /> },
   { path: '/resume', element: <MainLayout><Resume /></MainLayout> },
   { path: '/jobs', element: <MainLayout><Jobs /></MainLayout> },
   { path: '/chatbot', element: <MainLayout><Chatbot /></MainLayout> },
