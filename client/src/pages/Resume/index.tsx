@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import AppShell from '../../components/Light/AppShell';
 import { BarRow, Confirm, Empty, Ring, Spinner } from '../../components/Light/ui';
 import { ICONS } from '../../components/Light/icons';
+import { StillLoading } from '../../components/Light/PageState';
 import { jobsService } from '../../services/jobsService';
 import { resumeService } from '../../services/resumeService';
 import { formatDate, isQuotaError } from '../../utils/helpers';
@@ -51,12 +52,15 @@ const Resume: React.FC = () => {
   const [confirmClear, setConfirmClear] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [past, setPast] = useState<PastResume[] | null>(null);
+  const [pastError, setPastError] = useState(false);
 
   const loadPast = useCallback(async () => {
     try {
+      setPastError(false);
       const res = await resumeService.getAll();
       setPast(res.data?.resumes || []);
     } catch {
+      setPastError(true);
       setPast([]);
     }
   }, []);
@@ -233,7 +237,12 @@ const Resume: React.FC = () => {
           <div className="card">
             <h3 style={{ marginBottom: 4 }}>Past analyses</h3>
             {past === null ? (
-              <div style={{ marginTop: 12 }}><div className="skel short" /><div className="skel" /><div className="skel mid" /></div>
+              <div style={{ marginTop: 12 }} aria-busy="true"><div className="skel short" /><div className="skel" /><div className="skel mid" /><StillLoading /></div>
+            ) : pastError ? (
+              <div style={{ marginTop: 12 }}>
+                <p className="hint">Couldn't load your past analyses. They're still saved.</p>
+                <button className="btn ghost small" type="button" style={{ marginTop: 8 }} onClick={() => { setPast(null); void loadPast(); }}>Retry</button>
+              </div>
             ) : past.length === 0 ? (
               <Empty title="No analyses yet" text="Upload your first resume above and your reports will be saved here so you can track your score over time." />
             ) : (

@@ -28,6 +28,9 @@ export interface IUser extends Document {
   planRenewsAt?: Date;
   planCancelAtPeriodEnd?: boolean;
   paymentFailedAt?: Date;
+  passwordResetTokenHash?: string;
+  passwordResetExpires?: Date;
+  passwordResetRequestedAt?: Date;
   stripeCustomerId?: string;
   stripeSubscriptionId?: string;
   usage?: {
@@ -70,6 +73,10 @@ const UserSchema = new Schema<IUser>(
     planRenewsAt: { type: Date },
     planCancelAtPeriodEnd: { type: Boolean, default: false },
     paymentFailedAt: { type: Date },
+    // Only a SHA-256 hash of the reset token is stored, never the token itself. Cleared on use.
+    passwordResetTokenHash: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
+    passwordResetRequestedAt: { type: Date, select: false },
     stripeCustomerId: { type: String },
     stripeSubscriptionId: { type: String },
     usage: {

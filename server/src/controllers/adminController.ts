@@ -1,4 +1,4 @@
-import { DB_VALUES, PLANS } from '../config/plans';
+import { DB_VALUES } from '../config/plans';
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
 import User from '../models/User';
@@ -36,10 +36,9 @@ export const getDashboardStats = async (req: AuthRequest, res: Response): Promis
       Roadmap.countDocuments(),
     ]);
 
-    // Calculate revenue estimate
+    // How many accounts are on each plan (demo plans, no real billing)
     const proUsers = await User.countDocuments({ plan: { $in: DB_VALUES.pro } });
     const premiumPlanUsers = await User.countDocuments({ plan: { $in: DB_VALUES.premium } });
-    const totalRevenue = (proUsers * PLANS.pro.priceMonthly) + (premiumPlanUsers * PLANS.premium.priceMonthly);
 
     res.json({
       success: true,
@@ -50,7 +49,8 @@ export const getDashboardStats = async (req: AuthRequest, res: Response): Promis
         totalResumes,
         totalInterviews,
         totalRoadmaps,
-        totalRevenue,
+        proUsers,
+        premiumPlanUsers,
       },
     });
   } catch (error) {

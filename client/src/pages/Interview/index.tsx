@@ -8,6 +8,7 @@ import { isQuotaError } from '../../utils/helpers';
 import AppShell from '../../components/Light/AppShell';
 import { Confirm, Empty, Ring, Spinner } from '../../components/Light/ui';
 import { ICONS } from '../../components/Light/icons';
+import { StillLoading } from '../../components/Light/PageState';
 
 type Step = 'setup' | 'session' | 'dashboard';
 
@@ -226,7 +227,9 @@ const InterviewPage: React.FC = () => {
   const [pastInterviews, setPastInterviews] = useState<IInterview[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedHistoryInterview, setSelectedHistoryInterview] = useState<IInterview | null>(null);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(true);
+  const [historyError, setHistoryError] = useState(false);
+  const [historyTick, setHistoryTick] = useState(0);
 
 
   useEffect(() => {
@@ -259,6 +262,7 @@ const InterviewPage: React.FC = () => {
   useEffect(() => {
     const fetchHistory = async () => {
       setIsLoadingHistory(true);
+      setHistoryError(false);
       try {
         const res = await interviewService.getInterviews();
         if (res.success) {
@@ -266,6 +270,7 @@ const InterviewPage: React.FC = () => {
         }
       } catch (err) {
         console.error('Failed to fetch interview history', err);
+        setHistoryError(true);
       } finally {
         setIsLoadingHistory(false);
       }
@@ -273,7 +278,7 @@ const InterviewPage: React.FC = () => {
     if (step === 'setup') {
       fetchHistory();
     }
-  }, [step]);
+  }, [step, historyTick]);
 
   const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -419,7 +424,12 @@ const InterviewPage: React.FC = () => {
         <div className="card" style={{ marginTop: 18 }}>
           <h3>Past sessions</h3>
           {isLoadingHistory ? (
-            <div style={{ marginTop: 12 }}><div className="skel short" /><div className="skel" /></div>
+            <div style={{ marginTop: 12 }} aria-busy="true"><div className="skel short" /><div className="skel" /><div className="skel mid" /><StillLoading /></div>
+          ) : historyError ? (
+            <div style={{ marginTop: 12 }}>
+              <p className="hint">Couldn't load your past sessions.</p>
+              <button className="btn ghost small" type="button" style={{ marginTop: 8 }} onClick={() => setHistoryTick((n) => n + 1)}>Retry</button>
+            </div>
           ) : pastInterviews.length === 0 ? (
             <Empty icon={ICONS.interview} title="No interview sessions yet" text="Your first practice session takes about 15 minutes. Pick a role above and start. Nobody sees your answers but you." />
           ) : (

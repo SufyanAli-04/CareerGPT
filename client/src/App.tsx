@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -7,7 +7,10 @@ import ProtectedRoute from './routes/ProtectedRoute';
 import PublicRoute from './routes/PublicRoute';
 import { landingRoute } from './routes/landingRoute';
 import { publicRouteConfig } from './routes/publicRoutes';
-import { protectedRouteConfig } from './routes/protectedRoutes';
+import { protectedRouteConfig, appLayoutRouteConfig } from './routes/protectedRoutes';
+import AppLayout from './components/Light/AppLayout';
+import ScrollToTop from './components/Common/ScrollToTop';
+import PageLoader from './components/Common/PageLoader';
 
 // Import general public pages
 import PrivacyPolicy from './pages/PrivacyPolicy';
@@ -22,6 +25,7 @@ import UpgradeModal from './components/Light/UpgradeModal';
 // ─── App Routes ───────────────────────────────────────────────────────────────
 const AppRoutes: React.FC = () => {
   return (
+    <Suspense fallback={<PageLoader />}>
     <Routes>
       {/* Public Routes */}
       <Route element={<PublicRoute />}>
@@ -35,6 +39,12 @@ const AppRoutes: React.FC = () => {
         {protectedRouteConfig.map(({ path, element }) => (
           <Route key={path} path={path} element={element} />
         ))}
+        {/* One persistent shell: the sidebar mounts once and only the content swaps */}
+        <Route element={<AppLayout />}>
+          {appLayoutRouteConfig.map(({ path, element }) => (
+            <Route key={path} path={path} element={element} />
+          ))}
+        </Route>
       </Route>
 
       {/* Landing Page */}
@@ -51,13 +61,16 @@ const AppRoutes: React.FC = () => {
       {/* Unknown paths */}
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </Suspense>
   );
 };
 
 // ─── Root App ─────────────────────────────────────────────────────────────────
 const App: React.FC = () => {
   return (
-    <BrowserRouter>
+    // useTransitions off: the loading skeleton shows the instant you navigate, instead of the old page lingering.
+    <BrowserRouter useTransitions={false}>
+      <ScrollToTop />
       <AuthProvider>
         <AppRoutes />
         <UpgradeModal />

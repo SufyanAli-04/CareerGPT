@@ -1,32 +1,52 @@
 import type { RouteConfigItem } from './routeTypes';
 
+import { lazy } from 'react';
 import MainLayout from '../components/Layout/MainLayout';
 import Dashboard from '../pages/Dashboard';
-import Resume from '../pages/Resume';
-import Jobs from '../pages/Jobs';
-import Chatbot from '../pages/Chatbot';
-import Interview from '../pages/Interview';
-import Roadmap from '../pages/Roadmap';
-import Notes from '../pages/Notes';
-import HowItWorks from '../pages/HowItWorks';
-import Profile from '../pages/Profile';
-import Onboarding from '../pages/Onboarding';
-import AdminDashboard from '../pages/Admin/AdminDashboard';
-import AdminUsers from '../pages/Admin/AdminUsers';
-import AdminJobs from '../pages/Admin/AdminJobs';
-import AdminBookings from '../pages/Admin/AdminBookings';
 
-export const protectedRouteConfig: RouteConfigItem[] = [
-  { path: '/dashboard', element: <Dashboard /> },
+// Everything except the dashboard (the landing spot after login) is split into its own chunk.
+const loaders = {
+  resume: () => import('../pages/Resume'),
+  jobs: () => import('../pages/Jobs'),
+  chatbot: () => import('../pages/Chatbot'),
+  interview: () => import('../pages/Interview'),
+  roadmap: () => import('../pages/Roadmap'),
+  notes: () => import('../pages/Notes'),
+  profile: () => import('../pages/Profile'),
+};
+
+/** Fetch every tool page's code in the background (called once, when the app shell is idle). */
+export const preloadAppPages = () => { Object.values(loaders).forEach((load) => { void load(); }); };
+
+const Resume = lazy(loaders.resume);
+const Jobs = lazy(loaders.jobs);
+const Chatbot = lazy(loaders.chatbot);
+const Interview = lazy(loaders.interview);
+const Roadmap = lazy(loaders.roadmap);
+const Notes = lazy(loaders.notes);
+const Profile = lazy(loaders.profile);
+const HowItWorks = lazy(() => import('../pages/HowItWorks'));
+const Onboarding = lazy(() => import('../pages/Onboarding'));
+const AdminDashboard = lazy(() => import('../pages/Admin/AdminDashboard'));
+const AdminUsers = lazy(() => import('../pages/Admin/AdminUsers'));
+const AdminJobs = lazy(() => import('../pages/Admin/AdminJobs'));
+const AdminBookings = lazy(() => import('../pages/Admin/AdminBookings'));
+
+/** Rendered inside the persistent AppLayout (one sidebar, content-only swaps). */
+export const appLayoutRouteConfig: RouteConfigItem[] = [
   { path: '/resume', element: <Resume /> },
   { path: '/jobs', element: <Jobs /> },
   { path: '/chatbot', element: <Chatbot /> },
   { path: '/interview', element: <Interview /> },
   { path: '/roadmap', element: <Roadmap /> },
   { path: '/notes', element: <Notes /> },
-  { path: '/how-it-works', element: <MainLayout><HowItWorks /></MainLayout> },
   { path: '/profile', element: <Profile /> },
   { path: '/settings', element: <Profile /> },
+];
+
+export const protectedRouteConfig: RouteConfigItem[] = [
+  { path: '/dashboard', element: <Dashboard /> },
+  { path: '/how-it-works', element: <MainLayout><HowItWorks /></MainLayout> },
   { path: '/onboarding', element: <Onboarding /> },
   { path: '/admin/dashboard', element: <MainLayout><AdminDashboard /></MainLayout> },
   { path: '/admin/users', element: <MainLayout><AdminUsers /></MainLayout> },

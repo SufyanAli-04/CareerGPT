@@ -44,11 +44,11 @@ const faqs = [
     items: [
       {
         q: "What is included in the Free tier?",
-        a: "The Free tier includes basic resume scans, 3 job matches per week, and standard access to the AI Career Chatbot."
+        a: "The Free plan includes 2 resume analyses a month, 5 job matches a month, 20 chatbot messages a month, 1 roadmap, 1 interview session a month and 3 saved notes."
       },
       {
-        q: "How do I upgrade or cancel my subscription?",
-        a: "You can modify, upgrade, or cancel your active billing package directly from the Profile Preferences panel under the Settings page."
+        q: "How do I upgrade or cancel my plan?",
+        a: "Upgrade from the Pricing page. Manage or cancel from the Settings page. CareerGPT is a portfolio project, so paid plans use Stripe test mode and no real money is charged."
       }
     ]
   }

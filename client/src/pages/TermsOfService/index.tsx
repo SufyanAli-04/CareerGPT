@@ -6,7 +6,7 @@ const sections = [
   { id: 'security', label: '2. User Account Security' },
   { id: 'nature', label: '3. Nature of AI Services' },
   { id: 'usage', label: '4. Permissible Use' },
-  { id: 'billing', label: '5. Subscriptions & Billing' },
+  { id: 'billing', label: '5. Plans & Demo Billing' },
   { id: 'changes', label: '6. Changes to Terms' },
 ];
 
@@ -58,9 +58,9 @@ const TermsOfService: React.FC = () => (
                   </section>
 
       <section id="billing">
-                    <h2>5. Subscriptions, Payments & Billing</h2>
+                    <h2>5. Plans & Demo Billing</h2>
                     <p>
-                      Premium features (like advanced HR simulations, deep ATS scoring lists, and prioritised AI responses) are subject to billing packages outlined on the landing page. Payment packages are non-refundable, and subscription plans renew automatically unless cancelled in settings.
+                      CareerGPT is a portfolio project. Paid plans (Pro and Premium) run in Stripe test mode: no real money is ever charged, and checkout is a demonstration only. You can upgrade, downgrade or cancel at any time from Settings.
                     </p>
                   </section>
 

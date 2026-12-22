@@ -51,9 +51,13 @@ const DashboardContent: React.FC = () => {
   const [selectedResume, setSelectedResume] = useState<any | null>(null);
   const [query, setQuery] = useState('');
   const [usage, setUsage] = useState<UsageResponse | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
+      setLoading(true);
+      setLoadError(false);
       try {
         const [resResume, resRoadmap] = await Promise.all([
           resumeService.getAll(),
@@ -69,12 +73,13 @@ const DashboardContent: React.FC = () => {
         }
       } catch (err) {
         console.error('Error fetching dashboard data:', err);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
     };
     fetchDashboardData();
-  }, []);
+  }, [reloadTick]);
 
   // Compute stats
   const cvCount = resumes.length;
@@ -156,6 +161,7 @@ const DashboardContent: React.FC = () => {
           <h2>Welcome back, {firstName}</h2>
           <p className="sub">
             {loading ? 'Loading your reports…'
+              : loadError ? "We couldn't load your reports just now."
               : latestScore !== undefined
                 ? `Your latest resume scored ${latestScore}/100${user?.targetRole ? ` for ${user.targetRole}` : ''}. ${fixFirst.length ? `${fixFirst.length} fix${fixFirst.length > 1 ? 'es' : ''} to make first.` : 'Nice work.'}`
                 : 'Upload your resume to get your first score and a list of what to fix.'}
@@ -175,6 +181,12 @@ const DashboardContent: React.FC = () => {
         </div>
       </div>
 
+      {loadError && (
+        <div className="banner error show" role="alert" style={{ marginBottom: 16, alignItems: 'center', justifyContent: 'space-between' }}>
+          <span>Couldn't load your dashboard data. Your reports and roadmaps are safe, we just couldn't reach the server.</span>
+          <button className="btn btn-outline" type="button" onClick={() => setReloadTick((n) => n + 1)}>Retry</button>
+        </div>
+      )}
       <div className="stats">
         <div className="stat"><span className="ic">{ICONS.resume}</span><b>{loading ? '…' : cvCount}</b><span>CVs uploaded</span><span className={`delta${uploadedThisWeek ? '' : ' flat'}`}>{cvChangeText}</span></div>
         <div className="stat"><span className="ic">{ICONS.interview}</span><b>{loading ? '…' : `${analyzedCount}/${limitText}`}</b><span>Analyses used</span><span className={`delta${analyzedChangeColor === 'green' ? '' : ' flat'}`} style={analyzedChangeColor === 'red' ? { color: 'var(--red)' } : analyzedChangeColor === 'yellow' ? { color: 'var(--amber)' } : undefined}>{analyzedChangeText}</span></div>

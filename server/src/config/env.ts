@@ -11,4 +11,7 @@ export const env = {
   NODE_ENV: process.env.NODE_ENV || 'development',
   CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:5173',
   STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || '',
+  // Password-reset email (Resend). Without both, reset emails are NOT sent and the app says so.
+  RESEND_API_KEY: process.env.RESEND_API_KEY || '',
+  MAIL_FROM: process.env.MAIL_FROM || '',
 };

@@ -14,11 +14,13 @@ import { isQuotaError } from '../../utils/helpers';
 import AppShell from '../../components/Light/AppShell';
 import { Confirm, Empty, Spinner } from '../../components/Light/ui';
 import { ICONS } from '../../components/Light/icons';
+import { ErrorState, StillLoading } from '../../components/Light/PageState';
 
 const Roadmap: React.FC = () => {
   const [roadmaps, setRoadmaps] = useState<RoadmapType[]>([]);
   const [currentRoadmap, setCurrentRoadmap] = useState<RoadmapType | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatingMessage, setGeneratingMessage] = useState('Building Your Career Path...');
   const [expandedSteps, setExpandedSteps] = useState<number[]>([]);
@@ -76,13 +78,14 @@ const Roadmap: React.FC = () => {
   const fetchRoadmaps = async () => {
     try {
       setLoading(true);
+      setLoadError(false);
       const data = await getRoadmaps();
       setRoadmaps(data.roadmaps || []);
       if (data.roadmaps?.length > 0) {
         setCurrentRoadmap(data.roadmaps[0]);
       }
     } catch (err) {
-      errorToast('Failed to fetch roadmaps');
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -221,7 +224,9 @@ const Roadmap: React.FC = () => {
       )}
 
       {loading ? (
-        <div className="card"><div className="skel short" /><div className="skel" /><div className="skel mid" /></div>
+        <div className="card" aria-busy="true"><div className="skel short" /><div className="skel" /><div className="skel mid" /><StillLoading /></div>
+      ) : loadError ? (
+        <ErrorState title="Couldn't load your roadmaps" text="Your roadmaps are safe. We just couldn't reach the server." onRetry={fetchRoadmaps} />
       ) : !currentRoadmap ? (
         <Empty icon={ICONS.roadmap} title="No roadmaps yet" text={formVisible ? "Enter the role you want above and press Generate. We'll build your first phased plan with tasks you can tick off." : "Press New roadmap and tell us the role you want. We'll build your first phased plan."} />
       ) : (

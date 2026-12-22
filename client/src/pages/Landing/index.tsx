@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Check,
   Phone,
@@ -213,6 +213,7 @@ const Landing: React.FC = () => {
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [tab, setTab] = React.useState<(typeof FEATURES)[number]['id']>('ats');
   const navigate = useNavigate();
+  const location = useLocation();
   const [booking, setBooking] = React.useState({ name: '', email: '', level: '', role: '', message: '' });
   const setField = (k: keyof typeof booking) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setBooking((b) => ({ ...b, [k]: e.target.value }));
@@ -226,6 +227,22 @@ const Landing: React.FC = () => {
     navigate('/book-session', { state: { name: booking.name, email: booking.email, businessSize: booking.level, challenges } });
   };
   const [openFaq, setOpenFaq] = React.useState<number | null>(null);
+
+  // Arriving with a #hash (e.g. /#contact from "Forgot password"): scroll to it, below the fixed header.
+  // If the link carried a prefilled message, drop it into the contact form and focus the email field.
+  React.useEffect(() => {
+    const id = location.hash.replace('#', '');
+    if (!id) return;
+    const prefill = (location.state as { prefillMessage?: string } | null)?.prefillMessage;
+    if (prefill) setBooking((b) => (b.message ? b : { ...b, message: prefill }));
+    const t = window.setTimeout(() => {
+      // For a prefilled request (password reset) go straight to the form, so it is in view on phones too.
+      const target = prefill ? document.querySelector('#contact .book-card') ?? document.getElementById(id) : document.getElementById(id);
+      target?.scrollIntoView({ behavior: 'auto', block: 'start' });
+      if (id === 'contact') document.getElementById('book-email')?.focus({ preventScroll: true });
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [location.hash, location.key]);
 
   const [dashRef, dashSeen] = useInView<HTMLDivElement>();
   const [reportRef, reportSeen] = useInView<HTMLDivElement>();
@@ -711,7 +728,7 @@ const Landing: React.FC = () => {
               <h3>Book a career session</h3>
               <div className="form-row">
                 <input type="text" placeholder="Your name" value={booking.name} onChange={setField('name')} required />
-                <input type="email" placeholder="Email address" value={booking.email} onChange={setField('email')} required />
+                <input id="book-email" type="email" placeholder="Email address" value={booking.email} onChange={setField('email')} required />
               </div>
               <div className="form-row">
                 <select value={booking.level} onChange={setField('level')}>

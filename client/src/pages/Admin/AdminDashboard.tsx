@@ -32,7 +32,8 @@ const AdminDashboard: React.FC = () => {
     totalResumes: 0,
     totalInterviews: 0,
     totalRoadmaps: 0,
-    totalRevenue: 0
+    proUsers: 0,
+    premiumPlanUsers: 0,
   });
 
   const [growthData, setGrowthData] = useState<any[]>([]);
@@ -134,12 +135,12 @@ const AdminDashboard: React.FC = () => {
             <div className="saas-card p-6 border border-white/5 bg-[#090812]/50 rounded-2xl flex flex-col relative overflow-hidden group">
               <div className="absolute top-0 right-0 w-24 h-24 bg-fuchsia-500/10 rounded-full blur-2xl pointer-events-none group-hover:bg-fuchsia-500/20 transition-all duration-300" />
               <div className="flex items-center justify-between mb-4">
-                <span className="text-gray-400 text-xs font-semibold uppercase tracking-wider">Premium Users</span>
+                <span className="text-gray-400 text-xs font-semibold uppercase tracking-wider">Upgraded Accounts</span>
                 <div className="p-2.5 bg-fuchsia-500/10 text-fuchsia-400 rounded-xl"><RiUserStarLine size={20} /></div>
               </div>
               <span className="text-3xl font-extrabold text-white mb-1">{stats.premiumUsers}</span>
               <span className="text-[11px] text-fuchsia-300 font-medium">
-                {stats.totalUsers > 0 ? ((stats.premiumUsers / stats.totalUsers) * 100).toFixed(1) : 0}% Conversion
+                {stats.totalUsers > 0 ? ((stats.premiumUsers / stats.totalUsers) * 100).toFixed(1) : 0}% of accounts on Pro or Premium (demo)
               </span>
             </div>
 
@@ -147,11 +148,11 @@ const AdminDashboard: React.FC = () => {
             <div className="saas-card p-6 border border-white/5 bg-[#090812]/50 rounded-2xl flex flex-col relative overflow-hidden group">
               <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none group-hover:bg-emerald-500/20 transition-all duration-300" />
               <div className="flex items-center justify-between mb-4">
-                <span className="text-gray-400 text-xs font-semibold uppercase tracking-wider">Estimated Monthly Rev</span>
+                <span className="text-gray-400 text-xs font-semibold uppercase tracking-wider">Pro / Premium split</span>
                 <div className="p-2.5 bg-emerald-500/10 text-emerald-400 rounded-xl"><RiCoinsLine size={20} /></div>
               </div>
-              <span className="text-3xl font-extrabold text-white mb-1">${stats.totalRevenue}</span>
-              <span className="text-[11px] text-emerald-400 font-medium">Stripe monthly run-rate</span>
+              <span className="text-3xl font-extrabold text-white mb-1">{stats.proUsers} / {stats.premiumPlanUsers}</span>
+              <span className="text-[11px] text-emerald-400 font-medium">Accounts on each plan (test mode)</span>
             </div>
           </div>
 

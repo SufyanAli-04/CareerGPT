@@ -1,7 +1,9 @@
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import User from '../models/User';
+import crypto from 'crypto';
 import { env } from '../config/env';
+import { emailEnabled, sendPasswordResetEmail } from '../services/emailService';
 
 const generateToken = (id: string): string => {
   return jwt.sign({ id }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as any });
@@ -291,5 +293,89 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// ─── Password reset ───────────────────────────────────────────────────────────
+
+const RESET_TTL_MS = 30 * 60 * 1000;      // a reset link works for 30 minutes
+const RESET_COOLDOWN_MS = 60 * 1000;      // at most one reset email per account per minute
+const GENERIC_RESET_MESSAGE = 'If an account exists for that email, a reset link is on its way.';
+const sha256 = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
+
+// @desc    Can this server send reset emails? (lets the UI fall back to the contact form instead of faking it)
+// @route   GET /api/auth/reset-status
+export const resetStatus = (_req: Request, res: Response): void => {
+  res.json({ emailEnabled: emailEnabled() });
+};
+
+// @desc    Email a single-use, expiring reset link. Always answers the same way, so it never reveals which emails exist.
+// @route   POST /api/auth/forgot-password
+export const forgotPassword = async (req: Request, res: Response): Promise<void> => {
+  if (!emailEnabled()) {
+    res.status(503).json({ code: 'EMAIL_NOT_CONFIGURED', message: 'Password reset by email is not available yet. Please contact us instead.' });
+    return;
+  }
+  try {
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (email && email.length <= 254 && /^\S+@\S+\.\S+$/.test(email)) {
+      const user = await User.findOne({ email }).select('+passwordResetRequestedAt');
+      // Shared guest/demo accounts and suspended accounts never get reset links.
+      if (user && user.userRole !== 'Guest' && !user.suspended) {
+        const last = user.passwordResetRequestedAt?.getTime() || 0;
+        if (Date.now() - last >= RESET_COOLDOWN_MS) {
+          const token = crypto.randomBytes(32).toString('hex');
+          user.passwordResetTokenHash = sha256(token);
+          user.passwordResetExpires = new Date(Date.now() + RESET_TTL_MS);
+          user.passwordResetRequestedAt = new Date();
+          await user.save();
+          const base = env.CLIENT_URL.split(',')[0].trim().replace(/\/$/, '');
+          try {
+            await sendPasswordResetEmail(user.email, user.name, `${base}/reset-password?token=${token}`);
+          } catch (mailErr) {
+            // Invalidate the unusable token, log the real reason, but keep the generic answer for the visitor.
+            console.error('Reset email failed to send:', (mailErr as Error).message);
+            user.passwordResetTokenHash = undefined;
+            user.passwordResetExpires = undefined;
+            await user.save();
+          }
+        }
+      }
+    }
+    res.json({ success: true, message: GENERIC_RESET_MESSAGE });
+  } catch (error) {
+    console.error('Forgot password error:', error);
+    res.json({ success: true, message: GENERIC_RESET_MESSAGE });
+  }
+};
+
+// @desc    Set a new password with a valid reset token (single use)
+// @route   POST /api/auth/reset-password
+export const resetPassword = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { token, password } = req.body;
+    if (typeof token !== 'string' || token.length < 20 || typeof password !== 'string') {
+      res.status(400).json({ message: 'This reset link is invalid or has expired.' });
+      return;
+    }
+    if (password.length < 8) {
+      res.status(400).json({ message: 'Password must be at least 8 characters.' });
+      return;
+    }
+    const user = await User.findOne({
+      passwordResetTokenHash: sha256(token),
+      passwordResetExpires: { $gt: new Date() },
+    }).select('+passwordResetTokenHash +passwordResetExpires');
+    if (!user) {
+      res.status(400).json({ message: 'This reset link is invalid or has expired. Request a new one.' });
+      return;
+    }
+    user.password = password; // hashed by the model's pre-save hook
+    user.passwordResetTokenHash = undefined; // single use
+    user.passwordResetExpires = undefined;
+    await user.save();
+    res.json({ success: true, message: 'Your password has been updated. You can sign in now.' });
+  } catch (error) {
+    sendAuthError(res, error, 'Reset password');
   }
 };

@@ -468,3 +468,7 @@ html.lp-active,.lp-active body{background:#fbfbfa}
 @supports not selector(::-webkit-scrollbar){
   html.lp-active{scrollbar-color:#0c6b5d #fbfbfa;scrollbar-width:thin}
 }
+
+/* In-page links (#contact, #pricing, #faq...) land below the fixed navbar, not under it */
+.lp section[id]{scroll-margin-top:96px}
+.lp .book-card{scroll-margin-top:96px}

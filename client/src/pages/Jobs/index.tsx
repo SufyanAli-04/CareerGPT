@@ -238,6 +238,11 @@ const Jobs: React.FC = () => {
       </div>
 
       <div className="stack">
+        {resumeProfile === undefined && (
+          <div className="loading-card" aria-busy="true" aria-label="Checking your resume" style={{ minHeight: 86 }}>
+            <div className="skel short" /><div className="skel mid" />
+          </div>
+        )}
         {resumeProfile === null && (
           <div className="banner">
             <div className="grow">

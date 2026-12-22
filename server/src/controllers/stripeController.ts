@@ -86,8 +86,11 @@ export const createCheckoutSession = async (req: Request, res: Response): Promis
     const user = (req as any).user as IUser;
 
     if (isDummyKey) {
-      res.status(400).json({
-        message: 'Payments are not configured yet. Add STRIPE_SECRET_KEY to the server environment and redeploy.',
+      // The detail goes to the server log, not to visitors of a public site.
+      console.error('Checkout unavailable: STRIPE_SECRET_KEY (test key) is not set on the server.');
+      res.status(503).json({
+        code: 'CHECKOUT_UNAVAILABLE',
+        message: 'Demo checkout is temporarily unavailable. Your plan has not changed.',
       });
       return;
     }
@@ -197,7 +200,8 @@ export const createPortalSession = async (req: Request, res: Response): Promise<
   try {
     const user = (req as any).user as IUser;
     if (isDummyKey) {
-      res.status(400).json({ message: 'Payments are not configured yet.' });
+      console.error('Billing portal unavailable: STRIPE_SECRET_KEY (test key) is not set on the server.');
+      res.status(503).json({ code: 'CHECKOUT_UNAVAILABLE', message: 'Demo billing is temporarily unavailable.' });
       return;
     }
     if (isLiveKey) {

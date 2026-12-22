@@ -11,6 +11,12 @@ export const authService = {
   // Bounded so a slow or stuck backend can never leave the app on a blank screen.
   getMe: () => api.get('/auth/me', { timeout: 15000 }),
 
+  // Password reset. resetStatus tells the UI whether the server can really send email.
+  resetStatus: () => api.get<{ emailEnabled: boolean }>('/auth/reset-status', { timeout: 10000 }),
+  forgotPassword: (email: string) => api.post<{ message: string }>('/auth/forgot-password', { email }),
+  resetPassword: (token: string, password: string) =>
+    api.post<{ message: string }>('/auth/reset-password', { token, password }),
+
   updateProfile: (data: Partial<User>) =>
     api.put('/auth/profile', data),
 };

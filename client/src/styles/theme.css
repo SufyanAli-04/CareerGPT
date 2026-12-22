@@ -407,3 +407,23 @@ html.ct-active.lp-active::-webkit-scrollbar-thumb:hover,.ct-active.lp-active bod
 
 /* dashboard headings: same weight as the tool pages */
 .ct .dash-main h1,.ct .dash-main h2,.ct .dash-main h3,.ct .dash-main h4{font-weight:700}
+
+/* ---- Onboarding plan step: wide, roomy, equal-height cards ---- */
+.ct .onboard-page .onboard-in{transition:max-width .35s ease}
+.ct .onboard-page .onboard-in.wide{max-width:1160px}
+.ct .onboard-in.wide .plans{gap:28px;align-items:stretch}
+.ct .onboard-in.wide .plan{padding:30px;gap:0;text-align:left}
+.ct .onboard-in.wide .plan .pname{font-size:16px;margin-bottom:2px}
+.ct .onboard-in.wide .plan .price{margin-bottom:4px}
+.ct .onboard-in.wide .plan ul{gap:13px;margin:18px 0 28px;font-size:14.5px;line-height:1.5}
+.ct .onboard-in.wide .plan ul li{align-items:flex-start}
+.ct .plan-foot{margin-top:auto}
+.ct .plan-foot .btn{margin-top:0}
+.ct .plan-foot-note{display:block;text-align:center;font-size:12px;color:var(--muted);margin-top:10px;line-height:1.4}
+@media (max-width:1100px){.ct .onboard-in.wide .plans{gap:18px}.ct .onboard-in.wide .plan{padding:24px}}
+@media (max-width:900px){
+  .ct .onboard-page .onboard-in.wide{max-width:560px}
+  .ct .onboard-in.wide .plans{grid-template-columns:1fr;gap:18px}
+}
+@media (max-width:560px){.ct .onboard-in.wide .plan{padding:22px}}
+@media (max-width:900px){.ct .plan .tag[aria-hidden="true"]{display:none}}

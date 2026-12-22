@@ -7,6 +7,7 @@ import { isQuotaError } from '../../utils/helpers';
 import AppShell from '../../components/Light/AppShell';
 import { Confirm, Empty, Spinner } from '../../components/Light/ui';
 import { ICONS } from '../../components/Light/icons';
+import { ErrorState, StillLoading } from '../../components/Light/PageState';
 
 interface Note {
   _id: string;
@@ -29,6 +30,7 @@ interface Suggestion {
 const Notes: React.FC = () => {
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [deleteNoteId, setDeleteNoteId] = useState<string | null>(null);
@@ -61,12 +63,13 @@ const Notes: React.FC = () => {
   const fetchNotes = async () => {
     try {
       setLoading(true);
+      setLoadError(false);
       const res = await notesService.getAll();
       if (res.data?.success) {
         setNotes(res.data.notes || []);
       }
     } catch (err) {
-      errorToast('Failed to load notes');
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -341,7 +344,9 @@ const Notes: React.FC = () => {
           </div>
 
           {loading ? (
-            <div className="note-grid">{[0, 1, 2].map((i) => <div className="note-card" key={i}><div className="skel short" /><div className="skel" /><div className="skel mid" /></div>)}</div>
+            <div className="note-grid">{[0, 1, 2].map((i) => <div className="note-card" key={i}><div className="skel short" /><div className="skel" /><div className="skel mid" /></div>)}<StillLoading /></div>
+          ) : loadError ? (
+            <ErrorState title="Couldn't load your notes" text="Your notes are safe. We just couldn't reach the server." onRetry={fetchNotes} />
           ) : filteredNotes.length === 0 ? (
             <Empty icon={ICONS.notes} title={search || selectedCategory !== 'All' ? 'No notes match' : 'No notes yet'}
               text={search || selectedCategory !== 'All' ? 'Try a different search or category.' : 'Save notes from your roadmap and interview prep, or write your own. We summarise and tag them for you.'}>

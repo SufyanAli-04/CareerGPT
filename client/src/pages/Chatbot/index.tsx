@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { extractInitials, isQuotaError } from '../../utils/helpers';
 import AppShell from '../../components/Light/AppShell';
 import { Confirm } from '../../components/Light/ui';
+import { StillLoading } from '../../components/Light/PageState';
 
 // ─── Inline markdown renderer ─────────────────────────────────────────────────
 const inlineMd = (text: string): React.ReactNode => {
@@ -69,6 +70,8 @@ const AIMentorChat: React.FC = () => {
   const navState = (location.state || {}) as { prefillMessage?: string, fromFlow?: boolean };
 
   const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [sessionsError, setSessionsError] = useState(false);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -265,10 +268,12 @@ const AIMentorChat: React.FC = () => {
   }, [messages, loading]);
 
   const loadSessions = async () => {
+    setSessionsError(false);
     try {
       const r = await chatbotService.getSessions();
       setSessions(r.data.sessions || []);
-    } catch { /* silent */ }
+    } catch { setSessionsError(true); }
+    finally { setSessionsLoading(false); }
   };
 
   const openSession = async (id: string) => {
@@ -350,7 +355,19 @@ const AIMentorChat: React.FC = () => {
             <button type="button" style={{ flex: 1 }} aria-pressed={activeTab === 'saved'} onClick={() => setActiveTab('saved')}>Saved</button>
           </div>
           <div className="convo-list">
-            {visibleSessions.length === 0 && (
+            {sessionsLoading && (
+              <div aria-busy="true" aria-label="Loading conversations" style={{ padding: '6px 2px' }}>
+                {[0, 1, 2, 3].map((i) => <div className="skel" key={i} style={{ height: 44, marginBottom: 10 }} />)}
+                <StillLoading />
+              </div>
+            )}
+            {!sessionsLoading && sessionsError && (
+              <div style={{ padding: '10px 4px' }}>
+                <p className="hint">Couldn't load your conversations.</p>
+                <button className="btn ghost small" type="button" style={{ marginTop: 8 }} onClick={() => { setSessionsLoading(true); void loadSessions(); }}>Retry</button>
+              </div>
+            )}
+            {!sessionsLoading && !sessionsError && visibleSessions.length === 0 && (
               <p className="hint" style={{ padding: '10px 4px' }}>
                 {activeTab === 'saved' ? 'No saved chats yet. Open a conversation and press Save.' : 'No conversations yet. Ask your first question.'}
               </p>

@@ -125,7 +125,7 @@ const Onboarding: React.FC = () => {
   return (
     <div className="ct">
       <div className="onboard onboard-page">
-        <div className="onboard-in">
+        <div className={`onboard-in${step === 'plan' ? ' wide' : ''}`}>
           <div className="onboard-top">
             <Wordmark />
             {user?.name && <span className="hello">Signed in as <b>{user.name}</b></span>}
@@ -190,20 +190,23 @@ const Onboarding: React.FC = () => {
                       const featured = id === 'pro';
                       return (
                         <div className={`plan${featured ? ' featured' : ''}`} key={id}>
-                          {featured && <span className="tag">Most popular</span>}
-                          <span className="pname" style={featured ? undefined : { marginTop: 27 }}>{p.name}</span>
+                          {/* Every card reserves the badge row, so names, prices and buttons line up across cards */}
+                          <span className="tag" style={featured ? undefined : { visibility: 'hidden' }} aria-hidden={!featured}>Most popular</span>
+                          <span className="pname">{p.name}</span>
                           <span className="price">${p.priceMonthly}<span>{id === 'free' ? ' / forever' : ' / month'}</span></span>
                           {id === 'pro' && <span style={{ display: 'block', fontSize: 12.5, color: 'var(--teal-dark)', fontWeight: 600, margin: '-2px 0 8px' }}>{PRICING_COPY.quarterlyNote}</span>}
                           <ul>{COMPACT_FEATURES[id].map((f) => <li key={f}>{f}</li>)}</ul>
-                          <button
-                            className={`btn ${featured ? 'btn-primary' : 'btn-outline'}`}
-                            style={{ width: '100%' }}
-                            disabled={!!pending}
-                            onClick={() => choosePlan(id)}
-                          >
-                            {pending === id ? <><span className="spinner" aria-hidden="true" />Working…</> : PLAN_CTA[id]}
-                          </button>
-                          {id !== 'free' && <span style={{ display: 'block', textAlign: 'center', fontSize: 11.5, color: 'var(--muted)', marginTop: 8 }}>{DEMO_CHECKOUT_NOTE}</span>}
+                          <div className="plan-foot">
+                            <button
+                              className={`btn ${featured ? 'btn-primary' : 'btn-outline'}`}
+                              style={{ width: '100%' }}
+                              disabled={!!pending}
+                              onClick={() => choosePlan(id)}
+                            >
+                              {pending === id ? <><span className="spinner" aria-hidden="true" />Working…</> : PLAN_CTA[id]}
+                            </button>
+                            <span className="plan-foot-note">{id === 'free' ? 'No credit card required' : DEMO_CHECKOUT_NOTE}</span>
+                          </div>
                         </div>
                       );
                     })}

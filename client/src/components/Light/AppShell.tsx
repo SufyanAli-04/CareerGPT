@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLightPage } from '../../hooks/useLightPage';
@@ -8,8 +8,11 @@ import '../../styles/inner.css';
 const GUEST_BLOCKED = ['/chatbot', '/interview', '/roadmap', '/notes', '/how-it-works'];
 const ADMIN_ALLOWED = ['/how-it-works', '/profile', '/settings'];
 
+/** True while a page renders inside the persistent AppLayout (so it must not mount its own shell). */
+export const InsideShell = createContext(false);
+
 /** The ONE layout every logged-in (non-admin) route renders inside. */
-export const AppShell: React.FC<{ children: React.ReactNode; wide?: boolean }> = ({ children, wide }) => {
+export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean }> = ({ children, wide }) => {
   useLightPage();
   useEffect(() => {
     document.documentElement.classList.add('ip-active');
@@ -91,6 +94,15 @@ export const AppShell: React.FC<{ children: React.ReactNode; wide?: boolean }> =
       )}
     </div>
   );
+};
+
+/**
+ * Pages keep writing <AppShell>...</AppShell>. Inside the persistent AppLayout that renders just the page content,
+ * so the sidebar is mounted once and never remounts or flickers when you switch pages.
+ */
+export const AppShell: React.FC<{ children: React.ReactNode; wide?: boolean }> = ({ children, wide }) => {
+  const inside = useContext(InsideShell);
+  return inside ? <>{children}</> : <Shell wide={wide}>{children}</Shell>;
 };
 
 export default AppShell;

@@ -35,6 +35,8 @@ const Profile: React.FC = () => {
   });
   const [saving, setSaving] = useState(false);
   const [skills, setSkills] = useState<string[] | null>(null);
+  const [skillsError, setSkillsError] = useState(false);
+  const [skillsTick, setSkillsTick] = useState(0);
   const [skillInput, setSkillInput] = useState('');
   const [skillsSaving, setSkillsSaving] = useState(false);
   const [resumeMeta, setResumeMeta] = useState<{ name: string; date: string; score?: number } | null>(null);
@@ -51,14 +53,15 @@ const Profile: React.FC = () => {
 
   useEffect(() => {
     if (isSettings) return;
+    setSkillsError(false);
     resumeService.getAll()
       .then((r) => {
         const latest = r.data?.resumes?.[0];
         setSkills(latest?.aiAnalysis?.skills || []);
         if (latest) setResumeMeta({ name: latest.fileName, date: new Date(latest.createdAt).toLocaleDateString(), score: latest.aiAnalysis?.overallScore });
       })
-      .catch(() => setSkills([]));
-  }, [isSettings]);
+      .catch(() => { setSkills([]); setSkillsError(true); });
+  }, [isSettings, skillsTick]);
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -138,9 +141,10 @@ const Profile: React.FC = () => {
   if (isSettings) {
     return (
       <AppShell>
+        <div className="page-wide">
         <div className="main-head"><div><h2>Settings</h2><p>Your plan and account details.</p></div></div>
-        <div className="stack" style={{ maxWidth: 780 }}>
-          <div className="card plan-card">
+        <div className="split">
+          <div className="card plan-card span2">
             <div style={{ flex: 1, minWidth: 230 }}>
               <div className="row-between" style={{ justifyContent: 'flex-start', gap: 11 }}>
                 <h3 style={{ margin: 0 }}>Subscription</h3>
@@ -194,6 +198,7 @@ const Profile: React.FC = () => {
               );
             })}
           </div>
+          <div className="col">
           <div className="card">
             <h3>Account</h3>
             <div className="set-row"><div className="grow"><b>Email</b><span className="wrap-any" title={user?.email}>{user?.email}</span></div></div>
@@ -204,6 +209,8 @@ const Profile: React.FC = () => {
             <p className="hint">Need help? Email us and we'll reply within 2 business days. Changing your password or deleting your account isn't available in the app yet, so email us for either and we'll do it for you.</p>
             <a className="btn ghost" style={{ marginTop: 14 }} href="mailto:admin@careergpt.ai?subject=CareerGPT%20account%20request">Email us</a>
           </div>
+          </div>
+        </div>
         </div>
       </AppShell>
     );
@@ -211,8 +218,9 @@ const Profile: React.FC = () => {
 
   return (
     <AppShell>
+      <div className="page-wide">
       <div className="main-head"><div><h2>My Profile</h2><p>This is what CareerGPT uses to match jobs and build your roadmap. Keep it current.</p></div></div>
-      <div className="stack" style={{ maxWidth: 820 }}>
+      <div className="stack">
         <div className="card">
           <div className="profile-top">
             <span className="avatar">{avatar}</span>
@@ -226,7 +234,7 @@ const Profile: React.FC = () => {
         </div>
 
         <form onSubmit={saveProfile}>
-          <div className="stack">
+          <div className="split">
             <div className="card">
               <h3>Personal Details</h3>
               <p className="hint" style={{ marginBottom: 18 }}>Your name and contact details. Email is your sign-in and can't be changed here.</p>
@@ -260,7 +268,7 @@ const Profile: React.FC = () => {
               </div>
             </div>
 
-            <div className="row-between">
+            <div className="row-between span2">
               <span style={{ color: 'var(--faint)', fontSize: 13 }}>Changes save to your account.</span>
               <button className="btn" type="submit" disabled={saving}>{saving && <Spinner />}{saving ? 'Saving…' : 'Save changes'}</button>
             </div>
@@ -272,6 +280,8 @@ const Profile: React.FC = () => {
           <p className="hint" style={{ marginBottom: 14 }}>Job matching reads these skills. Remove anything you can't back up in an interview. Changes apply to your latest analyzed resume.</p>
           {skills === null ? (
             <div className="skel short" />
+          ) : skillsError ? (
+            <div><p className="hint">Couldn't load your skills.</p><button className="btn ghost small" type="button" style={{ marginTop: 8 }} onClick={() => { setSkills(null); setSkillsTick((n) => n + 1); }}>Retry</button></div>
           ) : skills.length === 0 ? (
             <p className="hint">No skills yet. Analyze a resume and we'll fill these in.</p>
           ) : (
@@ -295,6 +305,7 @@ const Profile: React.FC = () => {
             <button className="btn ghost small" type="button" onClick={() => navigate('/resume')}>{resumeMeta ? 'Re-analyze' : 'Analyze resume'}</button>
           </div>
         </div>
+      </div>
       </div>
     </AppShell>
   );
