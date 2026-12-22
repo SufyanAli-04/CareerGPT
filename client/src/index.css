@@ -31,9 +31,13 @@
 
 @layer utilities {
   /* Custom scrollbar */
-  ::-webkit-scrollbar { width: 6px; }
-  ::-webkit-scrollbar-track { background: var(--color-bg); }
-  ::-webkit-scrollbar-thumb { background: var(--color-primary); border-radius: 3px; }
+  /* Not applied on the landing page (html.lp-active), which has its own themed scrollbar */
+  :root:not(.lp-active)::-webkit-scrollbar,
+  :root:not(.lp-active) *::-webkit-scrollbar { width: 6px; }
+  :root:not(.lp-active)::-webkit-scrollbar-track,
+  :root:not(.lp-active) *::-webkit-scrollbar-track { background: var(--color-bg); }
+  :root:not(.lp-active)::-webkit-scrollbar-thumb,
+  :root:not(.lp-active) *::-webkit-scrollbar-thumb { background: var(--color-primary); border-radius: 3px; }
 
   /* Glassmorphism utility */
   .glass {
