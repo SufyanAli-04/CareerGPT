@@ -7,12 +7,38 @@ const generateToken = (id: string): string => {
   return jwt.sign({ id }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as any });
 };
 
+
+// Turn a thrown error into the right HTTP response instead of a blanket 500.
+const sendAuthError = (res: Response, error: unknown, label: string): void => {
+  const err = error as any;
+  console.error(`${label}:`, err?.name, err?.message);
+
+  // Mongoose validation (e.g. password shorter than 6 characters)
+  if (err?.name === 'ValidationError') {
+    const first = Object.values(err.errors || {})[0] as any;
+    res.status(400).json({ message: first?.message || 'Invalid input' });
+    return;
+  }
+  // Unique index race: two sign-ups with the same email
+  if (err?.code === 11000) {
+    res.status(400).json({ message: 'User already exists with this email' });
+    return;
+  }
+  // Database unreachable / timed out: retryable, not a code bug
+  if (/ServerSelection|MongoNetwork|MongoTimeout|PoolCleared|Buffering timed out|ECONN|ETIMEDOUT/i.test(`${err?.name} ${err?.message}`)) {
+    res.status(503).json({ message: 'Database is temporarily unavailable. Please try again in a moment.' });
+    return;
+  }
+  res.status(500).json({ message: label });
+};
+
 // @desc    Register user
 // @route   POST /api/auth/register
 // @access  Public
 export const register = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, email, password, userRole } = req.body;
+    const { name, password, userRole } = req.body;
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : req.body.email;
 
     if (!name || !email || !password) {
       res.status(400).json({ message: 'Please provide all required fields' });
@@ -68,7 +94,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       },
     });
   } catch (error) {
-    res.status(500).json({ message: 'Server error during registration' });
+    sendAuthError(res, error, 'Server error during registration');
   }
 };
 
@@ -77,7 +103,8 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 // @access  Public
 export const login = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { email, password } = req.body;
+    const { password } = req.body;
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : req.body.email;
 
     if (!email || !password) {
       res.status(400).json({ message: 'Please provide email and password' });
@@ -162,8 +189,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       },
     });
   } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({ message: 'Server error during login', error: error instanceof Error ? error.message : 'Unknown error' });
+    sendAuthError(res, error, 'Server error during login');
   }
 };
 

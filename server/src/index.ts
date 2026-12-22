@@ -29,9 +29,11 @@ app.use(async (req, res, next) => {
     next();
   } catch (err: any) {
     console.error('DB middleware error:', err.message);
-    res.status(500).json({
+    // 503 = temporarily unavailable; the client can safely retry.
+    res.status(503).json({
       success: false,
-      message: err.message || 'Database connection error. Please verify MONGO_URI and MongoDB Atlas IP access rules.',
+      message: 'Database is temporarily unavailable. Please try again in a moment.',
+      ...(env.NODE_ENV !== 'production' || process.env.DB_DEBUG ? { detail: err.message } : {}),
     });
   }
 });
