@@ -1,390 +1,264 @@
-import React, { useState, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { 
-  ArrowLeft, Calendar as CalendarIcon, Clock, CheckCircle, 
-  Sparkles, ShieldCheck, Mail, ArrowRight 
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import PublicFrame from '../../components/Light/PublicFrame';
 import { bookingService } from '../../services/bookingService';
-import { successToast, errorToast } from '../../utils/toast';
 
-const TIME_SLOTS = [
-  '09:00 AM',
-  '10:00 AM',
-  '11:00 AM',
-  '02:00 PM',
-  '03:00 PM',
-  '04:00 PM'
+const TIME_SLOTS = ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '03:00 PM', '04:00 PM'];
+
+const LEVELS = [
+  'Student',
+  'Fresh graduate',
+  '1-3 years of experience',
+  '3-7 years of experience',
+  '7+ years of experience',
+  'Switching careers',
 ];
 
-interface BookingState {
-  name: string;
-  email: string;
-  company?: string;
+interface PrefillState {
+  name?: string;
+  email?: string;
   businessSize?: string;
   challenges?: string;
 }
 
+const pad = (n: number) => String(n).padStart(2, '0');
+const toDateStr = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const BookSession: React.FC = () => {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const formData = (location.state as BookingState) || {
-    name: '',
-    email: '',
-    company: '',
-    businessSize: '',
-    challenges: ''
-  };
+  const prefill = ((useLocation().state as PrefillState | null) ?? {}) as PrefillState;
 
-  const [currentDate, setCurrentDate] = useState<Date>(new Date());
-  const [selectedDateStr, setSelectedDateStr] = useState<string>('');
-  const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>('');
+  const [name, setName] = useState(prefill.name ?? '');
+  const [email, setEmail] = useState(prefill.email ?? '');
+  const [level, setLevel] = useState(prefill.businessSize ?? '');
+  const [notes, setNotes] = useState(prefill.challenges ?? '');
+
+  const [viewMonth, setViewMonth] = useState(() => {
+    const t = new Date();
+    return new Date(t.getFullYear(), t.getMonth(), 1);
+  });
+  const [dateStr, setDateStr] = useState('');
+  const [slot, setSlot] = useState('');
   const [bookedSlots, setBookedSlots] = useState<Array<{ date: string; timeSlot: string }>>([]);
+  const [slotsError, setSlotsError] = useState(false);
+  const [slotsLoading, setSlotsLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
+  const [touched, setTouched] = useState(false);
 
-  // Fetch booked slots on mount
+  const loadSlots = async () => {
+    setSlotsLoading(true);
+    setSlotsError(false);
+    try {
+      const res = await bookingService.getBookedDates();
+      setBookedSlots(res.data?.bookedSlots ?? []);
+    } catch {
+      setSlotsError(true);
+    } finally {
+      setSlotsLoading(false);
+    }
+  };
   useEffect(() => {
-    const fetchBooked = async () => {
-      try {
-        const res = await bookingService.getBookedDates();
-        if (res.data?.success) {
-          setBookedSlots(res.data.bookedSlots || []);
-        }
-      } catch (err) {
-        console.error('Fetch Booked Slots Error:', err);
-      }
-    };
-    fetchBooked();
+    loadSlots();
   }, []);
 
-  // Simple validation to check if redirected from landing form
-  useEffect(() => {
-    if (!formData.name || !formData.email) {
-      toastInfo();
-    }
-  }, [formData]);
+  const today = useMemo(() => {
+    const t = new Date();
+    t.setHours(0, 0, 0, 0);
+    return t;
+  }, []);
 
-  const toastInfo = () => {
-    errorToast('Please fill out the session request form on the main page first.');
-    navigate('/');
-  };
+  const year = viewMonth.getFullYear();
+  const month = viewMonth.getMonth();
+  const cells: Array<Date | null> = [];
+  for (let i = 0; i < new Date(year, month, 1).getDay(); i++) cells.push(null);
+  for (let d = 1; d <= new Date(year, month + 1, 0).getDate(); d++) cells.push(new Date(year, month, d));
 
-  // Calendar calculations
-  const year = currentDate.getFullYear();
-  const month = currentDate.getMonth();
+  const canGoPrev = viewMonth > new Date(today.getFullYear(), today.getMonth(), 1);
+  const isBooked = (d: string, s: string) => bookedSlots.some((b) => b.date === d && b.timeSlot === s);
+  const dayFull = (d: string) => TIME_SLOTS.every((s) => isBooked(d, s));
 
-  const getDaysInMonth = (y: number, m: number) => new Date(y, m + 1, 0).getDate();
-  const getFirstDayOfMonth = (y: number, m: number) => new Date(y, m, 1).getDay();
+  const nameOk = name.trim().length > 1;
+  const emailOk = EMAIL_RE.test(email.trim());
+  const ready = nameOk && emailOk && !!dateStr && !!slot;
 
-  const daysInMonth = getDaysInMonth(year, month);
-  const firstDayIndex = getFirstDayOfMonth(year, month); // 0 = Sunday, 1 = Monday...
-
-  const days = [];
-  // Empty spaces for previous month's alignment
-  for (let i = 0; i < firstDayIndex; i++) {
-    days.push(null);
-  }
-  // Days of the current month
-  for (let i = 1; i <= daysInMonth; i++) {
-    days.push(new Date(year, month, i));
-  }
-
-  const handlePrevMonth = () => {
-    const prev = new Date(year, month - 1, 1);
-    // Don't go to past months
-    if (prev >= new Date(new Date().getFullYear(), new Date().getMonth(), 1)) {
-      setCurrentDate(prev);
-    }
-  };
-
-  const handleNextMonth = () => {
-    setCurrentDate(new Date(year, month + 1, 1));
-  };
-
-  const formatDateStr = (date: Date) => {
-    const d = date.getDate().toString().padStart(2, '0');
-    const m = (date.getMonth() + 1).toString().padStart(2, '0');
-    const y = date.getFullYear();
-    return `${y}-${m}-${d}`;
-  };
-
-  const isWeekend = (date: Date) => {
-    const day = date.getDay();
-    return day === 0 || day === 6; // 0 Sunday, 6 Saturday
-  };
-
-  const isPast = (date: Date) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return date < today;
-  };
-
-  const getSlotStatus = (dateStr: string, slot: string) => {
-    const isBooked = bookedSlots.some(
-      (b) => b.date === dateStr && b.timeSlot === slot
-    );
-    return isBooked ? 'booked' : 'available';
-  };
-
-  const handleConfirmBooking = async () => {
-    if (!selectedDateStr || !selectedTimeSlot) {
-      errorToast('Please select a Date and a Time Slot.');
+  const confirm = async () => {
+    setTouched(true);
+    setError('');
+    if (!ready) {
+      setError(
+        !nameOk || !emailOk
+          ? 'Enter your name and a valid email first.'
+          : 'Pick a date and a time slot.'
+      );
       return;
     }
     setSubmitting(true);
     try {
       const res = await bookingService.createBooking({
-        ...formData,
-        date: selectedDateStr,
-        timeSlot: selectedTimeSlot
+        name: name.trim(),
+        email: email.trim(),
+        businessSize: level || undefined,
+        challenges: notes.trim() || undefined,
+        date: dateStr,
+        timeSlot: slot,
       });
-      if (res.data?.success) {
-        successToast(res.data.message || 'Session booked successfully!');
-        setSuccess(true);
-      } else {
-        errorToast(res.data?.message || 'Failed to book session');
-      }
+      if (res.data?.success) setDone(true);
+      else setError(res.data?.message || 'Could not book that slot. Please try another.');
     } catch (err: any) {
-      const msg = err.response?.data?.message || 'Booking failed. Try a different slot.';
-      errorToast(msg);
+      const msg = err.response?.data?.message || 'Could not reach the server. Please try again in a moment.';
+      setError(msg);
+      if (err.response?.status === 400) {
+        setSlot('');
+        loadSlots();
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (success) {
+  if (done) {
     return (
-      <div className="min-h-screen bg-[#030308] text-white flex flex-col items-center justify-center px-4 relative overflow-hidden">
-        <div className="absolute inset-0 z-0">
-          <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-[100px]" />
-          <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-fuchsia-500/10 rounded-full blur-[100px]" />
-        </div>
-
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="relative z-10 w-full max-w-xl p-8 rounded-3xl border border-purple-500/30 bg-[#0a0815]/90 backdrop-blur-xl text-center shadow-[0_20px_50px_rgba(168,85,247,0.15)]"
-        >
-          <div className="w-16 h-16 rounded-full bg-purple-500/10 border border-purple-500/30 flex items-center justify-center mx-auto mb-6 text-purple-400">
-            <CheckCircle className="w-10 h-10" />
+      <PublicFrame current="none">
+        <main className="bk-wrap bk-done">
+          <div className="bk-check" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12.5 10 17.5 19 7.5" />
+            </svg>
           </div>
-          <h2 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-fuchsia-300 mb-3">
-            Strategy Session Booked!
-          </h2>
-          <p className="text-gray-300 text-sm max-w-md mx-auto mb-6 leading-relaxed">
-            Thank you, <span className="text-white font-semibold">{formData.name}</span>. We've reserved your slot on <span className="text-purple-400 font-semibold">{selectedDateStr}</span> at <span className="text-purple-400 font-semibold">{selectedTimeSlot}</span>. A confirmation invite and calendar block have been sent to <span className="text-white font-semibold">{formData.email}</span>.
+          <h1>Your session request is saved</h1>
+          <p className="bk-lead">
+            We've held <strong>{dateStr}</strong> at <strong>{slot}</strong> for you. Meeting details go to{' '}
+            <strong className="wrap-any">{email.trim()}</strong> once the session is confirmed.
           </p>
-
-          <div className="p-4 rounded-2xl border border-white/5 bg-white/5 text-left text-xs space-y-2 mb-8">
-            <div className="flex justify-between"><span className="text-gray-400">Client Name:</span> <span className="text-white font-medium">{formData.name}</span></div>
-            {formData.company && <div className="flex justify-between"><span className="text-gray-400">Company:</span> <span className="text-white font-medium">{formData.company}</span></div>}
-            <div className="flex justify-between"><span className="text-gray-400">Selected Date:</span> <span className="text-white font-medium">{selectedDateStr}</span></div>
-            <div className="flex justify-between"><span className="text-gray-400">Time Slot:</span> <span className="text-white font-medium">{selectedTimeSlot}</span></div>
-            <div className="flex justify-between"><span className="text-gray-400">Status:</span> <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-semibold uppercase tracking-wider">Scheduled (Ongoing)</span></div>
+          <dl className="bk-summary">
+            <div><dt>Name</dt><dd>{name.trim()}</dd></div>
+            <div><dt>Date</dt><dd>{dateStr}</dd></div>
+            <div><dt>Time</dt><dd>{slot} (PKT)</dd></div>
+            {level && <div><dt>Experience</dt><dd>{level}</dd></div>}
+            <div><dt>Status</dt><dd>Requested</dd></div>
+          </dl>
+          <div className="bk-actions">
+            <Link className="btn" to="/">Back to home</Link>
+            <Link className="btn ghost" to="/signup">Try the resume analyzer</Link>
           </div>
-
-          <button
-            onClick={() => navigate('/')}
-            className="h-11 px-6 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 font-semibold text-xs hover:shadow-lg hover:shadow-purple-600/25 transition-all flex items-center justify-center gap-2 mx-auto"
-          >
-            Return to Homepage <ArrowRight className="w-4 h-4" />
-          </button>
-        </motion.div>
-      </div>
+        </main>
+      </PublicFrame>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#030308] text-white flex flex-col relative overflow-hidden">
-      {/* Background gradients */}
-      <div className="absolute inset-0 z-0">
-        <div className="absolute top-0 left-0 w-full h-full bg-[#030308]" />
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-[120px]" />
-        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-fuchsia-500/10 rounded-full blur-[120px]" />
-      </div>
+    <PublicFrame current="none">
+      <main className="bk-wrap">
+        <header className="bk-head">
+          <span className="bk-eyebrow">Career session</span>
+          <h1>Book a career session</h1>
+          <p className="bk-lead">
+            A 45-minute video call to go through your resume, your target role and a plan for the next few months.
+            Pick a weekday and a time that suits you.
+          </p>
+        </header>
 
-      {/* Navigation Header */}
-      <header className="relative z-10 w-full max-w-[1480px] mx-auto px-4 py-6 flex items-center justify-between border-b border-white/5">
-        <button 
-          onClick={() => navigate('/')}
-          className="flex items-center gap-2 text-sm text-gray-400 hover:text-white transition-colors cursor-pointer group"
-        >
-          <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
-          Back to Homepage
-        </button>
-        <span className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-fuchsia-300">
-          CareerGPT
-        </span>
-      </header>
+        <div className="bk-grid">
+          <section className="card bk-card" aria-labelledby="bk-you">
+            <h3 id="bk-you">1. Your details</h3>
+            <div className="field">
+              <label htmlFor="bk-name">Full name</label>
+              <input id="bk-name" type="text" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name"
+                aria-invalid={touched && !nameOk} />
+              {touched && !nameOk && <p className="bk-err">Please enter your name.</p>}
+            </div>
+            <div className="field">
+              <label htmlFor="bk-email">Email</label>
+              <input id="bk-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email"
+                aria-invalid={touched && !emailOk} />
+              {touched && !emailOk && <p className="bk-err">Enter a valid email address.</p>}
+            </div>
+            <div className="field">
+              <label htmlFor="bk-level">Experience level <span className="opt">(optional)</span></label>
+              <select id="bk-level" value={level} onChange={(e) => setLevel(e.target.value)}>
+                <option value="">Select one</option>
+                {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+              </select>
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label htmlFor="bk-notes">What would you like help with? <span className="opt">(optional)</span></label>
+              <textarea id="bk-notes" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)}
+                placeholder="Target role, resume questions, interview worries…" />
+            </div>
+          </section>
 
-      {/* Main Content Split Screen */}
-      <main className="relative z-10 flex-1 w-full max-w-[1480px] mx-auto px-4 py-8 lg:py-16 grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-start">
-        {/* Left Side: Text and Strategy details */}
-        <div className="space-y-8">
-          <div className="space-y-4">
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-purple-500/20 bg-purple-500/10 text-xs font-semibold text-purple-300">
-              <Sparkles className="w-3.5 h-3.5" />
-              1-on-1 AI Career Consultation
-            </span>
-            <h1 className="text-4xl sm:text-5xl font-extrabold leading-tight text-white">
-              Schedule Your Career <span className="saas-gradient-text">Strategy Session</span>
-            </h1>
-            <p className="text-gray-300 text-base sm:text-lg leading-relaxed">
-              Select an available date and time slot from the calendar. We'll map your profile strengths, discuss AI implementation strategies, and craft a step-by-step career path.
-            </p>
-          </div>
+          <section className="card bk-card" aria-labelledby="bk-when">
+            <h3 id="bk-when">2. Pick a date and time</h3>
 
-          <div className="space-y-5">
-            <div className="flex gap-4 items-start p-4 rounded-2xl border border-white/5 bg-white/5">
-              <div className="p-2.5 bg-purple-500/10 text-purple-400 rounded-xl mt-0.5"><Clock size={20} /></div>
-              <div>
-                <h4 className="font-semibold text-white text-base">Duration & Medium</h4>
-                <p className="text-sm text-gray-400 mt-1">45-minute interactive video call with Screen Share via Google Meet / Zoom.</p>
+            <div className="bk-cal-head">
+              <strong>{viewMonth.toLocaleString('default', { month: 'long' })} {year}</strong>
+              <div className="bk-cal-nav">
+                <button type="button" className="btn ghost small" disabled={!canGoPrev}
+                  onClick={() => setViewMonth(new Date(year, month - 1, 1))} aria-label="Previous month">‹</button>
+                <button type="button" className="btn ghost small"
+                  onClick={() => setViewMonth(new Date(year, month + 1, 1))} aria-label="Next month">›</button>
               </div>
             </div>
 
-            <div className="flex gap-4 items-start p-4 rounded-2xl border border-white/5 bg-white/5">
-              <div className="p-2.5 bg-purple-500/10 text-purple-400 rounded-xl mt-0.5"><ShieldCheck size={20} /></div>
-              <div>
-                <h4 className="font-semibold text-white text-base">Interactive Assessment</h4>
-                <p className="text-sm text-gray-400 mt-1">Live review of your ATS Resume evaluation, skill gap diagnostics, and matching targets.</p>
-              </div>
-            </div>
-
-            <div className="flex gap-4 items-start p-4 rounded-2xl border border-white/5 bg-white/5">
-              <div className="p-2.5 bg-purple-500/10 text-purple-400 rounded-xl mt-0.5"><Mail size={20} /></div>
-              <div>
-                <h4 className="font-semibold text-white text-base">Calendar Invite</h4>
-                <p className="text-sm text-gray-400 mt-1">An instant calendar invitation link will be sent to your email with link access.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Side: Calendar & Time Slots */}
-        <div className="space-y-6">
-          <div className="p-6 rounded-3xl border border-white/10 bg-[#0b0816]/70 backdrop-blur-xl shadow-2xl">
-            <h3 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
-              <CalendarIcon className="w-5 h-5 text-purple-400" /> Choose Date & Time
-            </h3>
-
-            {/* Calendar header */}
-            <div className="flex items-center justify-between mb-4">
-              <span className="font-bold text-white text-sm uppercase tracking-wider">
-                {currentDate.toLocaleString('default', { month: 'long' })} {year}
-              </span>
-              <div className="flex gap-2">
-                <button 
-                  onClick={handlePrevMonth}
-                  className="w-8 h-8 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 transition-colors flex items-center justify-center text-gray-400 hover:text-white cursor-pointer"
-                >
-                  &larr;
-                </button>
-                <button 
-                  onClick={handleNextMonth}
-                  className="w-8 h-8 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 transition-colors flex items-center justify-center text-gray-400 hover:text-white cursor-pointer"
-                >
-                  &rarr;
-                </button>
-              </div>
-            </div>
-
-            {/* Calendar Grid */}
-            <div className="grid grid-cols-7 gap-2 text-center mb-6">
-              {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
-                <span key={d} className="text-xs font-bold text-gray-500 uppercase py-1">{d}</span>
-              ))}
-              {days.map((day, idx) => {
-                if (!day) return <div key={`empty-${idx}`} />;
-                const dateStr = formatDateStr(day);
-                const isSelected = selectedDateStr === dateStr;
-                const isWknd = isWeekend(day);
-                const isPst = isPast(day);
-                const disabled = isWknd || isPst;
-
+            <div className="bk-cal" role="grid" aria-label="Choose a date">
+              {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => <span key={d} className="bk-dow">{d}</span>)}
+              {cells.map((d, i) => {
+                if (!d) return <span key={`e${i}`} />;
+                const ds = toDateStr(d);
+                const wknd = d.getDay() === 0 || d.getDay() === 6;
+                const off = wknd || d < today || dayFull(ds);
                 return (
-                  <button
-                    key={dateStr}
-                    onClick={() => {
-                      if (!disabled) {
-                        setSelectedDateStr(dateStr);
-                        setSelectedTimeSlot(''); // reset slot on date change
-                      }
-                    }}
-                    disabled={disabled}
-                    className={`h-9 w-9 rounded-xl flex items-center justify-center text-xs font-medium transition-all cursor-pointer ${
-                      isSelected 
-                        ? 'bg-purple-600 text-white shadow-neon border border-purple-400' 
-                        : disabled
-                          ? 'text-gray-600 bg-transparent cursor-not-allowed'
-                          : 'text-gray-300 border border-white/5 bg-white/5 hover:bg-purple-500/10 hover:border-purple-500/30'
-                    }`}
-                  >
-                    {day.getDate()}
+                  <button key={ds} type="button" disabled={off}
+                    className={`bk-day${dateStr === ds ? ' on' : ''}`}
+                    aria-pressed={dateStr === ds}
+                    onClick={() => { setDateStr(ds); setSlot(''); }}>
+                    {d.getDate()}
                   </button>
                 );
               })}
             </div>
+            <p className="bk-note">Weekdays only. Times are in Pakistan Standard Time (PKT).</p>
 
-            {/* Time Slot Selection (Shows up when Date is selected) */}
-            {selectedDateStr && (
-              <motion.div 
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="space-y-4 pt-4 border-t border-white/5"
-              >
-                <h4 className="text-sm font-semibold text-gray-300 flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-purple-400" /> Available Time Slots for {selectedDateStr}
-                </h4>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {TIME_SLOTS.map((slot) => {
-                    const status = getSlotStatus(selectedDateStr, slot);
-                    const isBooked = status === 'booked';
-                    const isSelected = selectedTimeSlot === slot;
+            {slotsError && (
+              <div className="bk-warn" role="alert">
+                Couldn't load which slots are taken, so some may already be booked.{' '}
+                <button type="button" className="bk-link" onClick={loadSlots}>Retry</button>
+              </div>
+            )}
 
+            {dateStr ? (
+              <div className="bk-slots">
+                <h4>Times on {dateStr}</h4>
+                <div className="bk-slot-grid">
+                  {TIME_SLOTS.map((s) => {
+                    const taken = isBooked(dateStr, s);
                     return (
-                      <button
-                        key={slot}
-                        onClick={() => {
-                          if (!isBooked) setSelectedTimeSlot(slot);
-                        }}
-                        disabled={isBooked}
-                        className={`h-10 rounded-xl flex items-center justify-center text-xs font-semibold border transition-all cursor-pointer ${
-                          isSelected 
-                            ? 'bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white border-purple-400 shadow-lg' 
-                            : isBooked
-                              ? 'bg-red-500/10 border-red-500/20 text-red-400/50 cursor-not-allowed line-through'
-                              : 'bg-white/5 border-white/10 text-gray-300 hover:bg-purple-500/10 hover:border-purple-500/35'
-                        }`}
-                      >
-                        {slot} {isBooked && '(Booked)'}
+                      <button key={s} type="button" disabled={taken || slotsLoading}
+                        className={`bk-slot${slot === s ? ' on' : ''}`}
+                        aria-pressed={slot === s}
+                        onClick={() => setSlot(s)}>
+                        {s}{taken ? ' · taken' : ''}
                       </button>
                     );
                   })}
                 </div>
-              </motion.div>
+              </div>
+            ) : (
+              <p className="bk-note" style={{ marginTop: 18 }}>Choose a date to see the open times.</p>
             )}
 
-            {/* Booking confirmation trigger button */}
-            <button
-              onClick={handleConfirmBooking}
-              disabled={submitting || !selectedDateStr || !selectedTimeSlot}
-              className="mt-8 h-12 w-full rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {submitting ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  Booking Your Session...
-                </>
-              ) : (
-                <>Confirm Booking Session <ArrowRight className="w-4 h-4" /></>
-              )}
+            {error && <p className="bk-err bk-err-box" role="alert">{error}</p>}
+
+            <button type="button" className="btn bk-confirm" onClick={confirm} disabled={submitting}>
+              {submitting ? <><span className="spinner" aria-hidden="true" /> Saving…</> : 'Confirm session'}
             </button>
-          </div>
+            {dateStr && slot && <p className="bk-note" style={{ textAlign: 'center', marginTop: 10 }}>{dateStr} · {slot}</p>}
+          </section>
         </div>
       </main>
-    </div>
+    </PublicFrame>
   );
 };
 

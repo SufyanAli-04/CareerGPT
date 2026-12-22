@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { InsideShell, Shell } from './AppShell';
+import { Shell } from './AppShell';
+import { InsideShell } from './InsideShell';
 import { PageSkeleton, RouteErrorBoundary } from './PageState';
 import { preloadAppPages } from '../../routes/protectedRoutes';
 

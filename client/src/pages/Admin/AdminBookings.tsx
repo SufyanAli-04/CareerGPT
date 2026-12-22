@@ -164,7 +164,7 @@ const AdminBookings: React.FC = () => {
               <thead>
                 <tr className="border-b border-white/5 text-[10px] uppercase tracking-wider text-gray-400 font-semibold bg-white/5">
                   <th className="py-4 px-6">Client Info</th>
-                  <th className="py-4 px-6">Company & Size</th>
+                  <th className="py-4 px-6">Experience / Company</th>
                   <th className="py-4 px-6">Challenges / Goals</th>
                   <th className="py-4 px-6">Session Date & Time</th>
                   <th className="py-4 px-6">Status</th>
@@ -189,6 +189,8 @@ const AdminBookings: React.FC = () => {
                             <div className="font-medium text-white">{b.company}</div>
                             <div className="text-[10px] text-purple-300 mt-0.5">{b.businessSize || 'N/A'}</div>
                           </>
+                        ) : b.businessSize ? (
+                          <div className="font-medium text-white">{b.businessSize}</div>
                         ) : (
                           <span className="text-gray-500 italic">Individual</span>
                         )}

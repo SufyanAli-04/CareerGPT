@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import '../../styles/inner.css';
 
 /** Cream page chrome (nav + footer) for public pages such as /pricing. */
-const PublicFrame: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const PublicFrame: React.FC<{ children: React.ReactNode; current?: 'pricing' | 'none' }> = ({ children, current = 'pricing' }) => {
   const { isAuthenticated } = useAuth();
   useEffect(() => {
     const root = document.documentElement;
@@ -19,7 +19,7 @@ const PublicFrame: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         <nav aria-label="Site">
           <Link to="/#features">Features</Link>
           <Link to="/#how">How it works</Link>
-          <Link to="/pricing" aria-current="page" style={{ color: 'var(--ink)', fontWeight: 700 }}>Pricing</Link>
+          <Link to="/pricing" aria-current={current === 'pricing' ? 'page' : undefined} style={current === 'pricing' ? { color: 'var(--ink)', fontWeight: 700 } : undefined}>Pricing</Link>
           <Link to="/#faq">FAQ</Link>
         </nav>
         <div className="spacer" />

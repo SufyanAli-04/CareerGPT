@@ -1,15 +1,14 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLightPage } from '../../hooks/useLightPage';
 import SideNav from './SideNav';
+import { InsideShell } from './InsideShell';
 import '../../styles/inner.css';
 
 const GUEST_BLOCKED = ['/chatbot', '/interview', '/roadmap', '/notes', '/how-it-works'];
 const ADMIN_ALLOWED = ['/how-it-works', '/profile', '/settings'];
 
-/** True while a page renders inside the persistent AppLayout (so it must not mount its own shell). */
-export const InsideShell = createContext(false);
 
 /** The ONE layout every logged-in (non-admin) route renders inside. */
 export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean }> = ({ children, wide }) => {

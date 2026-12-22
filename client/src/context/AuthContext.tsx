@@ -29,6 +29,7 @@ const authReducer = (state: AuthState, action: AuthAction): AuthState => {
 interface AuthContextType extends AuthState {
   login: (email: string, password: string) => Promise<any>;
   register: (name: string, email: string, password: string, userRole?: string) => Promise<void>;
+  guestLogin: () => Promise<any>;
   logout: () => void;
   updateUser: (user: User) => void;
 }
@@ -82,6 +83,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return res.data.user;
   };
 
+  const guestLogin = async () => {
+    clearSessionStorage();
+    const res = await authService.guest();
+    setAuthToken(res.data.token);
+    dispatch({ type: 'LOGIN_SUCCESS', payload: { user: res.data.user, token: res.data.token } });
+    return res.data.user;
+  };
+
   const register = async (name: string, email: string, password: string, userRole?: string) => {
     clearSessionStorage(['just_signed_up']);
     const res = await authService.register({ name, email, password, userRole });
@@ -97,7 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateUser = (user: User) => dispatch({ type: 'UPDATE_USER', payload: user });
 
   return (
-    <AuthContext.Provider value={{ ...state, login, register, logout, updateUser }}>
+    <AuthContext.Provider value={{ ...state, login, register, guestLogin, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

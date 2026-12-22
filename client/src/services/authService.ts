@@ -8,6 +8,9 @@ export const authService = {
   login: (data: { email: string; password: string }) =>
     api.post('/auth/login', data),
 
+  // Guest mode: the server creates a private, short-lived guest account for this visitor.
+  guest: () => api.post('/auth/guest'),
+
   // Bounded so a slow or stuck backend can never leave the app on a blank screen.
   getMe: () => api.get('/auth/me', { timeout: 15000 }),
 

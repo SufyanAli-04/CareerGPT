@@ -13,6 +13,23 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
+    const SLOTS = ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '03:00 PM', '04:00 PM'];
+    if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+      return;
+    }
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !SLOTS.includes(timeSlot)) {
+      res.status(400).json({ success: false, message: 'Please choose a valid date and time slot.' });
+      return;
+    }
+    const day = new Date(`${date}T00:00:00`);
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    if (Number.isNaN(day.getTime()) || day < startOfToday || day.getDay() === 0 || day.getDay() === 6) {
+      res.status(400).json({ success: false, message: 'Sessions can only be booked on upcoming weekdays.' });
+      return;
+    }
+
     // Check if the specific date and timeslot is already booked and active (ongoing)
     const existingBooking = await Booking.findOne({ date, timeSlot, status: 'ongoing' });
     if (existingBooking) {
@@ -34,7 +51,7 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
 
     res.status(201).json({
       success: true,
-      message: 'Your career strategy session has been booked successfully! 🎉',
+      message: 'Your session request is saved.',
       booking
     });
   } catch (error: any) {

@@ -8,8 +8,6 @@ import '../../styles/theme.css';
 type Errors = Partial<Record<'name' | 'email' | 'password' | 'confirm' | 'terms', string>>;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const GUEST_EMAIL = 'guest@careergpt.com';
-const GUEST_PASSWORD = 'google_oauth_mock_password_123!';
 
 const strengthOf = (pw: string) => {
   let s = 0;
@@ -23,7 +21,7 @@ const STRENGTH_HINT = ['Use 8+ characters with a mix of letters and numbers.', '
 
 const Register: React.FC = () => {
   useLightPage();
-  const { register, login } = useAuth();
+  const { register, guestLogin } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const [agreed, setAgreed] = useState(false);
@@ -82,13 +80,8 @@ const Register: React.FC = () => {
     setBanner(null);
     try {
       sessionStorage.removeItem('just_signed_up');
-      try {
-        await register('Guest User', GUEST_EMAIL, GUEST_PASSWORD, 'Guest');
-        navigate('/resume');
-      } catch {
-        const u = await login(GUEST_EMAIL, GUEST_PASSWORD);
-        navigate(u?.userRole === 'Admin' ? '/admin/dashboard' : u?.userRole === 'Guest' ? '/resume' : '/dashboard');
-      }
+      await guestLogin();
+      navigate('/dashboard');
     } catch (err: any) {
       setBanner({ text: err?.response?.data?.message || 'Could not start guest mode. Try again.' });
     } finally {
@@ -151,7 +144,7 @@ const Register: React.FC = () => {
       <button type="button" className="btn btn-ghost" onClick={handleGuest} disabled={loading || guestLoading}>
         {guestLoading ? <><span className="spinner" aria-hidden="true" />Starting guest mode…</> : 'Continue as guest'}
       </button>
-      <p className="guest-note">Guest mode runs one analysis. Nothing is saved.</p>
+      <p className="guest-note">Guest mode is a private trial that's deleted after 24 hours.</p>
       <p className="switch-line">Already have an account? <Link className="link" to="/login">Sign in</Link></p>
     </AuthShell>
   );

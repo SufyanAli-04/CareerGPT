@@ -2,6 +2,12 @@ import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import User from '../models/User';
 import crypto from 'crypto';
+import Chat from '../models/Chat';
+import Interview from '../models/Interview';
+import Job from '../models/Job';
+import Notes from '../models/Notes';
+import Resume from '../models/Resume';
+import Roadmap from '../models/Roadmap';
 import { env } from '../config/env';
 import { emailEnabled, sendPasswordResetEmail } from '../services/emailService';
 
@@ -377,5 +383,66 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
     res.json({ success: true, message: 'Your password has been updated. You can sign in now.' });
   } catch (error) {
     sendAuthError(res, error, 'Reset password');
+  }
+};
+
+const GUEST_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** Remove expired guest accounts together with everything they created. Runs opportunistically, a few at a time. */
+const purgeExpiredGuests = async (): Promise<void> => {
+  const expired = await User.find({ userRole: 'Guest', guestExpiresAt: { $lt: new Date() } }).select('_id').limit(25);
+  if (!expired.length) return;
+  const ids = expired.map((u) => u._id);
+  await Promise.all(
+    [Chat, Interview, Job, Notes, Resume, Roadmap].map((m: any) => m.deleteMany({ user: { $in: ids } }))
+  );
+  await User.deleteMany({ _id: { $in: ids } });
+};
+
+// @desc    Start guest mode: a private, throwaway account per visitor (deleted after 24 hours)
+// @route   POST /api/auth/guest
+// @access  Public
+export const guestLogin = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    purgeExpiredGuests().catch((e) => console.error('Guest cleanup error:', e));
+
+    const id = crypto.randomBytes(8).toString('hex');
+    const user = await User.create({
+      name: 'Guest User',
+      firstName: 'Guest',
+      lastName: 'User',
+      email: `guest-${id}@guest.careergpt.app`,
+      password: crypto.randomBytes(24).toString('hex'),
+      userRole: 'Guest',
+      guestExpiresAt: new Date(Date.now() + GUEST_TTL_MS),
+    });
+
+    res.status(201).json({
+      success: true,
+      token: generateToken((user._id as unknown) as string),
+      user: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        avatar: user.avatar,
+        currentRole: user.currentRole,
+        targetRole: user.targetRole,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        dateOfBirth: user.dateOfBirth,
+        phoneNumber: user.phoneNumber,
+        userRole: user.userRole,
+        country: user.country,
+        city: user.city,
+        postalCode: user.postalCode,
+        language: user.language,
+        theme: user.theme,
+        plan: user.plan,
+        onboardingCompleted: user.onboardingCompleted,
+        planRenewsAt: user.planRenewsAt,
+      },
+    });
+  } catch (error) {
+    sendAuthError(res, error, 'Could not start guest mode');
   }
 };
