@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
+import PageLoader from '../components/Common/PageLoader';
 
 const ProtectedRoute: React.FC = () => {
   const location = useLocation();
@@ -19,9 +20,9 @@ const ProtectedRoute: React.FC = () => {
     }
   }, [loading, isAuthenticated]);
 
-  // While auth is hydrating, don't redirect — just render nothing briefly.
+  // While auth is hydrating, don't redirect. Show a loader instead of a blank page.
   // This prevents the flash where a token-holding user gets bounced to /login.
-  if (loading) return null;
+  if (loading) return <PageLoader />;
 
   if (!isAuthenticated) {
     return (

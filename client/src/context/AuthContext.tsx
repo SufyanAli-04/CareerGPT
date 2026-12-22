@@ -57,9 +57,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .then((res) => {
           dispatch({ type: 'LOGIN_SUCCESS', payload: { user: res.data.user, token } });
         })
-        .catch(() => {
-          clearAuth();
-          dispatch({ type: 'LOGOUT' });
+        .catch((err) => {
+          const status = err?.response?.status;
+          if (status === 401 || status === 403) {
+            // The token is genuinely invalid or expired.
+            clearAuth();
+            dispatch({ type: 'LOGOUT' });
+          } else {
+            // Timeout, network error or a temporary 5xx: don't throw away a valid session.
+            // Stop loading so the app can show the login screen; the token is kept for the next try.
+            dispatch({ type: 'SET_LOADING', payload: false });
+          }
         });
     } else {
       dispatch({ type: 'SET_LOADING', payload: false });

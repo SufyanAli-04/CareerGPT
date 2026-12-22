@@ -8,7 +8,8 @@ export const authService = {
   login: (data: { email: string; password: string }) =>
     api.post('/auth/login', data),
 
-  getMe: () => api.get('/auth/me'),
+  // Bounded so a slow or stuck backend can never leave the app on a blank screen.
+  getMe: () => api.get('/auth/me', { timeout: 15000 }),
 
   updateProfile: (data: Partial<User>) =>
     api.put('/auth/profile', data),
