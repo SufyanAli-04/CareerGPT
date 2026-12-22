@@ -2,13 +2,13 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Check,
-  TrendingUp,
-  Clock3,
-  DollarSign,
-  Users,
-  Target,
-  Star,
   Phone,
+  Target,
+  FileCheck2,
+  ListChecks,
+  Route,
+  ShieldCheck,
+  Sparkles,
   MapPin,
   ArrowRight,
   FileText,
@@ -131,21 +131,12 @@ const PLANS = [
 ];
 
 const BENEFITS = [
-  { icon: TrendingUp, title: 'Exponential Growth', body: 'Scale your job search without scaling the effort — one resume, many roles, re-scored in seconds.', metric: '300% Average ROI' },
-  { icon: Clock3, title: 'Time Savings', body: 'Automate repetitive resume tweaks and free up your time for networking and interviews.', metric: '40+ Hours/Week Saved' },
-  { icon: DollarSign, title: 'Cost Reduction', body: 'Get coaching-level feedback at a fraction of the price of a career consultant.', metric: '60% Cost Reduction' },
-  { icon: Users, title: 'Better Candidate Experience', body: 'Personalized, 24/7 guidance that adapts to your role, level and goals.', metric: '95% Satisfaction Rate' },
-  { icon: Target, title: 'Data-Driven Decisions', body: 'Make informed choices based on AI-powered insights and skill-gap analytics.', metric: '85% Accuracy Improvement' },
-  { icon: Check, title: 'Competitive Advantage', body: 'Stay ahead of other applicants with ATS-ready resumes and sharper interview answers.', metric: '2x Faster Implementation' },
-];
-
-const TESTIMONIALS = [
-  { quote: 'CareerGPT transformed our hiring and career preparation workflows completely. We went from handling 50 candidate guidance queries per day to 500, with better response times and higher satisfaction rates.', name: 'Sarah Mitchell', role: 'CEO, TechStart Solutions', initials: 'SM' },
-  { quote: 'The automation tools saved us 40 hours per week. We redirected that time into growth strategies and saw a 300% increase in revenue within 6 months.', name: 'Michael Chen', role: 'Founder, E-commerce Plus', initials: 'MC' },
-  { quote: 'The predictive analytics helped us identify new market opportunities we never would have discovered. Our conversion rates improved by 85%.', name: 'Emily Rodriguez', role: 'Marketing Director, GrowthCo', initials: 'ER' },
-  { quote: 'Implementation was seamless and the ROI was immediate. The AI solutions paid for themselves within the first month through cost savings alone.', name: 'David Thompson', role: 'Operations Manager, LogiFlow', initials: 'DT' },
-  { quote: 'As a small business, I thought AI was out of reach. CareerGPT made it accessible and affordable. Now I compete with much larger companies.', name: 'Lisa Park', role: 'Small Business Owner', initials: 'LP' },
-  { quote: 'The security features give us peace of mind. We can focus on innovation knowing our data and customers are protected by cutting-edge AI.', name: 'James Wilson', role: 'CTO, InnovateLab', initials: 'JW' },
+  { icon: FileCheck2, title: 'See what the ATS sees', body: 'Your resume is parsed the way applicant tracking systems read it, so formatting problems and unreadable sections show up before an employer finds them.' },
+  { icon: ListChecks, title: 'Fixes, not just a score', body: 'Every report comes with a prioritized list: what to change, where, and why it matters for the role you’re applying to.' },
+  { icon: Target, title: 'Measured against the real job', body: 'Paste the job description and your resume is compared against that posting, not a generic template.' },
+  { icon: Route, title: 'A plan for the gaps', body: 'Missing a skill the role asks for? Get a week-by-week roadmap for closing it instead of guessing what to learn.' },
+  { icon: Sparkles, title: 'Practice before the interview', body: 'Rehearse technical, HR and behavioral questions for your target role and get feedback on your answers.' },
+  { icon: ShieldCheck, title: 'Your data stays yours', body: 'Your resume is used only to build your report. It’s never sold or shared, and you can delete it any time.' },
 ];
 
 const CONTACT_POINTS = [
@@ -256,7 +247,7 @@ const Landing: React.FC = () => {
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [tab, setTab] = React.useState<(typeof FEATURES)[number]['id']>('ats');
   const navigate = useNavigate();
-  const [booking, setBooking] = React.useState({ name: '', email: '', company: '', businessSize: '', challenges: '' });
+  const [booking, setBooking] = React.useState({ name: '', email: '', level: '', role: '', message: '' });
   const setField = (k: keyof typeof booking) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setBooking((b) => ({ ...b, [k]: e.target.value }));
   const submitBooking = (e: React.FormEvent) => {
@@ -265,7 +256,8 @@ const Landing: React.FC = () => {
       errorToast('Please enter your Name and Email Address');
       return;
     }
-    navigate('/book-session', { state: booking });
+    const challenges = [booking.role && `Target role: ${booking.role}`, booking.message].filter(Boolean).join('\n');
+    navigate('/book-session', { state: { name: booking.name, email: booking.email, businessSize: booking.level, challenges } });
   };
   const [openFaq, setOpenFaq] = React.useState<number | null>(null);
 
@@ -292,6 +284,11 @@ const Landing: React.FC = () => {
   }, [dashSeen]);
 
   const closeMenu = () => setMenuOpen(false);
+
+  React.useEffect(() => {
+    document.documentElement.classList.add('lp-active');
+    return () => document.documentElement.classList.remove('lp-active');
+  }, []);
 
   const progRef = React.useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = React.useState(false);
@@ -645,8 +642,8 @@ const Landing: React.FC = () => {
           <div className="wrap">
             <div className="sec-head">
               <p className="kicker">Why CareerGPT</p>
-              <h2>Built to get you hired faster.</h2>
-              <p>Join job seekers who have sharpened their resumes, prepared with confidence and applied smarter with AI.</p>
+              <h2>Built around how hiring actually works.</h2>
+              <p>Most resumes are filtered by software before a person reads them. Here’s how CareerGPT helps yours get through.</p>
             </div>
             <div className="benefit-grid">
               {BENEFITS.map((b) => (
@@ -654,41 +651,9 @@ const Landing: React.FC = () => {
                   <span className="benefit-icon"><b.icon size={20} /></span>
                   <h3>{b.title}</h3>
                   <p>{b.body}</p>
-                  <span className="benefit-metric">{b.metric}</span>
                 </article>
               ))}
             </div>
-          </div>
-        </section>
-
-        {/* Testimonials */}
-        <section className="features" id="testimonials">
-          <div className="wrap">
-            <div className="sec-head">
-              <p className="kicker">Testimonials</p>
-              <h2>What our clients say.</h2>
-              <p>Don’t just take our word for it. See the results people are getting with CareerGPT.</p>
-            </div>
-            <div className="testi-grid">
-              {TESTIMONIALS.map((t) => (
-                <figure key={t.name} className="testi-card">
-                  <div className="stars" aria-label="5 out of 5 stars">
-                    {Array.from({ length: 5 }).map((_, i) => <Star key={i} size={15} fill="currentColor" />)}
-                  </div>
-                  <blockquote>“{t.quote}”</blockquote>
-                  <figcaption>
-                    <span className="avatar">{t.initials}</span>
-                    <span><b>{t.name}</b><small>{t.role}</small></span>
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-            <ul className="trust-row">
-              <li>Trusted by 1000+ businesses</li>
-              <li>99.9% uptime</li>
-              <li>24/7 support</li>
-              <li>SOC 2 compliant</li>
-            </ul>
           </div>
         </section>
 
@@ -752,9 +717,9 @@ const Landing: React.FC = () => {
           <div className="wrap contact-grid">
             <div>
               <p className="kicker">Contact</p>
-              <h2>Ready to accelerate your career?</h2>
+              <h2>Talk to us about your job search.</h2>
               <p className="contact-lede">
-                Join ambitious learners and professionals using CareerGPT to improve resumes, crack interviews, and land better opportunities with AI.
+                Not sure where your resume is falling short or what to learn next? Book a session and we’ll go through it with you.
               </p>
               <ul className="check-list contact-points">
                 {CONTACT_POINTS.map((c) => <li key={c}><Tick />{c}</li>)}
@@ -767,20 +732,24 @@ const Landing: React.FC = () => {
             </div>
 
             <form className="book-card" onSubmit={submitBooking}>
-              <h3>Book your career strategy session</h3>
+              <h3>Book a career session</h3>
               <div className="form-row">
                 <input type="text" placeholder="Your name" value={booking.name} onChange={setField('name')} required />
                 <input type="email" placeholder="Email address" value={booking.email} onChange={setField('email')} required />
               </div>
-              <input type="text" placeholder="Company name" value={booking.company} onChange={setField('company')} />
-              <select value={booking.businessSize} onChange={setField('businessSize')}>
-                <option value="" disabled>Business size</option>
-                <option value="1-10 employees">1-10 employees</option>
-                <option value="11-50 employees">11-50 employees</option>
-                <option value="51-200 employees">51-200 employees</option>
-                <option value="200+ employees">200+ employees</option>
-              </select>
-              <textarea placeholder="Tell us about your career challenges and goals..." value={booking.challenges} onChange={setField('challenges')} />
+              <div className="form-row">
+                <select value={booking.level} onChange={setField('level')}>
+                  <option value="" disabled>Experience level</option>
+                  <option value="Student">Student</option>
+                  <option value="Fresh graduate">Fresh graduate</option>
+                  <option value="1-3 years">1-3 years</option>
+                  <option value="3-7 years">3-7 years</option>
+                  <option value="7+ years">7+ years</option>
+                  <option value="Switching careers">Switching careers</option>
+                </select>
+                <input type="text" placeholder="Target role (e.g. Frontend Developer)" value={booking.role} onChange={setField('role')} />
+              </div>
+              <textarea placeholder="What would you like help with? (resume, interviews, roadmap...)" value={booking.message} onChange={setField('message')} />
               <button type="submit" className="btn btn-primary btn-lg">Book career session <ArrowRight size={16} /></button>
               <p className="form-note">By submitting this form, you agree to our <Link to="/privacy">privacy policy</Link> and <Link to="/terms">terms of service</Link>.</p>
             </form>
