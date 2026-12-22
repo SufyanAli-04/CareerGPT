@@ -453,14 +453,14 @@
 .lp .cur-dot,.lp .cur-ring{opacity:0}
 .lp .cur-dot.on,.lp .cur-ring.on{opacity:1}
 
-/* scrollbar (landing only) */
-html.lp-active::-webkit-scrollbar{width:12px}
-html.lp-active::-webkit-scrollbar-track{background:#e8f3f0}
-html.lp-active::-webkit-scrollbar-thumb,
-html.lp-active::-webkit-scrollbar-thumb:window-inactive{background:#0c6b5d;border-radius:99px;border:3px solid #e8f3f0}
-html.lp-active::-webkit-scrollbar-thumb:hover,
-html.lp-active::-webkit-scrollbar-thumb:active{background:#095548;border-radius:99px;border:3px solid #e8f3f0}
-/* Firefox: no webkit pseudo-elements, use the standard properties */
+/* scrollbar (landing only) - Chrome styles the viewport scrollbar from <body>, so target both */
+html.lp-active::-webkit-scrollbar,.lp-active body::-webkit-scrollbar{width:12px;height:12px;background:#e8f3f0}
+html.lp-active::-webkit-scrollbar-track,.lp-active body::-webkit-scrollbar-track{background:#e8f3f0}
+html.lp-active::-webkit-scrollbar-thumb,.lp-active body::-webkit-scrollbar-thumb{background:#0c6b5d;border-radius:99px;border:3px solid #e8f3f0}
+html.lp-active::-webkit-scrollbar-thumb:hover,.lp-active body::-webkit-scrollbar-thumb:hover{background:#095548}
+html.lp-active::-webkit-scrollbar-thumb:active,.lp-active body::-webkit-scrollbar-thumb:active{background:#095548}
+html.lp-active::-webkit-scrollbar-corner,.lp-active body::-webkit-scrollbar-corner{background:#e8f3f0}
+/* Firefox has no webkit pseudo-elements; use the standard properties there */
 @supports not selector(::-webkit-scrollbar){
   html.lp-active{scrollbar-color:#0c6b5d #e8f3f0;scrollbar-width:thin}
 }
