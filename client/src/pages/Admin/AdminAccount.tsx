@@ -115,7 +115,7 @@ const AdminAccount: React.FC = () => {
     setPwBusy(true);
     try {
       const res = await authService.changePassword({ currentPassword: current, newPassword: next });
-      setAuthToken(res.data.token); // keeps this device signed in; every other device is signed out
+      setAuthToken(res.data.token, res.data.refreshToken); // keeps this device signed in; every other device is signed out
       setCurrent(''); setNext(''); setAgain('');
       setPwDone(true);
       successToast('Password updated.');

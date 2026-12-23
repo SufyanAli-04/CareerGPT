@@ -25,6 +25,8 @@ export const authService = {
 
   // Verified on the server against the current password. Returns a fresh token for this device.
   changePassword: (data: { currentPassword: string; newPassword: string }) =>
-    api.put<{ success: boolean; token: string; message: string }>('/auth/change-password', data),
+    api.put<{ success: boolean; token: string; refreshToken: string; message: string }>('/auth/change-password', data),
+  // Ends this device's session on the server (best effort; the caller clears local storage either way).
+  logout: (refreshToken: string) => api.post('/auth/logout', { refreshToken }, { timeout: 5000 }),
   logoutAll: () => api.post<{ success: boolean; message: string }>('/auth/logout-all'),
 };

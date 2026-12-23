@@ -7,6 +7,7 @@
     "dev": "nodemon --watch src --ext ts --exec ts-node src/index.ts",
     "build": "tsc",
     "test:unit": "ts-node ./tests/run-tests.ts",
+    "encrypt-data": "ts-node src/scripts/encryptExistingData.ts",
     "start": "node dist/index.js"
   },
   "keywords": [

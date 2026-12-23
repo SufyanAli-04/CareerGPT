@@ -1,6 +1,7 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { normalizePlan } from '../config/plans';
+import { decryptField, encryptField } from '../utils/fieldCrypto';
 
 export interface IUser extends Document {
   name: string;
@@ -68,12 +69,13 @@ const UserSchema = new Schema<IUser>(
     goals: { type: [String], default: [] },
     firstName: { type: String, default: '' },
     lastName: { type: String, default: '' },
-    dateOfBirth: { type: String, default: '' },
-    phoneNumber: { type: String, default: '' },
+    // Personal details are stored encrypted (see utils/fieldCrypto.ts) and decrypted when read through the model.
+    dateOfBirth: { type: String, default: '', set: encryptField, get: decryptField },
+    phoneNumber: { type: String, default: '', set: encryptField, get: decryptField },
     userRole: { type: String, default: 'User' },
     country: { type: String, default: '' },
     city: { type: String, default: '' },
-    postalCode: { type: String, default: '' },
+    postalCode: { type: String, default: '', set: encryptField, get: decryptField },
     language: { type: String, default: 'English' },
     theme: { type: String, default: 'Dark' },
     // Stored as 'free' | 'pro' | 'premium'. Legacy values from older accounts are mapped on read.

@@ -13,6 +13,18 @@ const PLACEHOLDER_SECRETS = new Set(['', 'fallback_secret', 'your_jwt_secret_her
  *  - Production: the server refuses to start unless JWT_SECRET is set to something long and non-placeholder.
  *  - Development: if it is missing, a random one is generated for this run (logins end when the server restarts).
  */
+/**
+ * The database connection string carries the database password, so it only ever comes from the environment.
+ * Production has no default: a missing value stops the server with a clear message instead of quietly using a local database.
+ * (The local development fallback has no credentials in it.)
+ */
+const resolveMongoUri = (): string => {
+  const given = (process.env.MONGO_URI || '').trim();
+  if (given) return given;
+  if (isProduction) throw new Error('MONGO_URI is not set. Add your database connection string to the backend environment variables.');
+  return 'mongodb://127.0.0.1:27017/careergpt';
+};
+
 const resolveJwtSecret = (): string => {
   const given = (process.env.JWT_SECRET || '').trim();
   const weak = PLACEHOLDER_SECRETS.has(given.toLowerCase()) || given.length < 32;
@@ -29,7 +41,7 @@ const resolveJwtSecret = (): string => {
 
 export const env = {
   PORT: process.env.PORT || '5000',
-  MONGO_URI: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/careergpt',
+  MONGO_URI: resolveMongoUri(),
   JWT_SECRET: resolveJwtSecret(),
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',

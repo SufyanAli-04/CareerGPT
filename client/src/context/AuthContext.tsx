@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useReducer, useEffect } from 'react';
 import type { User, AuthState } from '../utils/types';
 import { authService } from '../services/authService';
-import { clearAuth, setAuthToken, clearSessionStorage } from '../utils/auth';
+import { clearAuth, getRefreshToken, setAuthToken, clearSessionStorage } from '../utils/auth';
 
 // ─── Actions ──────────────────────────────────────────────────────────────────
 type AuthAction =
@@ -78,7 +78,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (email: string, password: string) => {
     clearSessionStorage();
     const res = await authService.login({ email, password });
-    setAuthToken(res.data.token);
+    setAuthToken(res.data.token, res.data.refreshToken);
     dispatch({ type: 'LOGIN_SUCCESS', payload: { user: res.data.user, token: res.data.token } });
     return res.data.user;
   };
@@ -86,7 +86,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const guestLogin = async () => {
     clearSessionStorage();
     const res = await authService.guest();
-    setAuthToken(res.data.token);
+    setAuthToken(res.data.token, res.data.refreshToken);
     dispatch({ type: 'LOGIN_SUCCESS', payload: { user: res.data.user, token: res.data.token } });
     return res.data.user;
   };
@@ -94,11 +94,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const register = async (name: string, email: string, password: string, userRole?: string) => {
     clearSessionStorage(['just_signed_up']);
     const res = await authService.register({ name, email, password, userRole });
-    setAuthToken(res.data.token);
+    setAuthToken(res.data.token, res.data.refreshToken);
     dispatch({ type: 'LOGIN_SUCCESS', payload: { user: res.data.user, token: res.data.token } });
   };
 
   const logout = () => {
+    const refreshToken = getRefreshToken();
+    if (refreshToken) authService.logout(refreshToken).catch(() => {}); // end the session on the server too
     clearAuth();
     dispatch({ type: 'LOGOUT' });
   };

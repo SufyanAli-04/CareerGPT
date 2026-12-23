@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import User, { IUser } from '../models/User';
+import { sessionAlive } from '../services/sessionService';
 
 export interface AuthRequest extends Request {
   user?: IUser;
@@ -20,7 +21,7 @@ const protect = async (req: AuthRequest, res: Response, next: NextFunction): Pro
   }
 
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] }) as { id: string; iat?: number };
+    const decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] }) as { id: string; sid?: string; iat?: number };
     const user = await User.findById(decoded.id).select('-password');
 
     if (!user) {
@@ -38,6 +39,14 @@ const protect = async (req: AuthRequest, res: Response, next: NextFunction): Pro
       return;
     }
 
+    // Tokens carry the id of the login session they belong to. Logging out or revoking that session ends the token at once.
+    // (Tokens issued before sessions existed have no id; they are accepted until they expire, at most 7 days.)
+    if (decoded.sid && !(await sessionAlive(decoded.sid))) {
+      res.status(401).json({ message: 'Not authorized, session ended. Please sign in again.' });
+      return;
+    }
+
+    (req as any).sessionId = decoded.sid;
     req.user = user;
     next();
   } catch {

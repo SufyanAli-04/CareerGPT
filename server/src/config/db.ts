@@ -29,6 +29,16 @@ const CONNECTING = 2;
 
 const isLocalUri = (uri: string) => /127\.0\.0\.1|localhost/.test(uri);
 
+// Atlas (mongodb+srv://) always uses TLS. A plain mongodb:// string to a remote host should say tls=true, or credentials travel unencrypted.
+let warnedTls = false;
+const warnIfNotEncryptedInTransit = (uri: string) => {
+  if (warnedTls || isLocalUri(uri)) return;
+  warnedTls = true;
+  if (!uri.startsWith('mongodb+srv://') && !/[?&](tls|ssl)=true/i.test(uri)) {
+    console.warn('⚠️  MONGO_URI points to a remote database without TLS. Use the mongodb+srv:// string from Atlas, or add tls=true.');
+  }
+};
+
 const connectDB = async (): Promise<void> => {
   if (!env.MONGO_URI) {
     throw new Error('MONGO_URI is not set. Add it to the environment variables of the deployment.');
@@ -38,6 +48,8 @@ const connectDB = async (): Promise<void> => {
   if (process.env.VERCEL && isLocalUri(env.MONGO_URI)) {
     throw new Error('MONGO_URI points to localhost. Set it to your MongoDB Atlas connection string in the deployment environment variables.');
   }
+
+  warnIfNotEncryptedInTransit(env.MONGO_URI);
 
   const state = mongoose.connection.readyState;
   if (state === READY) return;

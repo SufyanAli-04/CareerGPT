@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { register, login, guestLogin, getMe, updateProfile, changePassword, logoutAll, forgotPassword, resetPassword, resetStatus } from '../controllers/authController';
+import { register, login, guestLogin, getMe, updateProfile, changePassword, logoutAll, refresh, logout, forgotPassword, resetPassword, resetStatus } from '../controllers/authController';
 import { rateLimit } from '../middleware/rateLimit';
 import protect from '../middleware/authMiddleware';
 
@@ -15,5 +15,7 @@ router.post('/reset-password', rateLimit({ windowMs: 15 * 60 * 1000, max: 10, me
 router.put('/profile', protect, updateProfile);
 router.put('/change-password', protect, rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: 'Too many attempts. Please try again in a few minutes.' }), changePassword);
 router.post('/logout-all', protect, logoutAll);
+router.post('/refresh', rateLimit({ windowMs: 15 * 60 * 1000, max: 120, message: 'Too many requests. Please try again in a few minutes.' }), refresh);
+router.post('/logout', rateLimit({ windowMs: 15 * 60 * 1000, max: 120, message: 'Too many requests. Please try again in a few minutes.' }), logout);
 
 export default router;

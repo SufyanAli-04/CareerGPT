@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { decryptField, encryptField } from '../utils/fieldCrypto';
 
 export interface IResume extends Document {
   user: mongoose.Types.ObjectId;
@@ -31,7 +32,8 @@ const ResumeSchema = new Schema<IResume>(
   {
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     fileName: { type: String, required: true },
-    rawText: { type: String, required: true },
+    // The full CV text is the most sensitive thing stored: encrypted at rest, decrypted when read through the model.
+    rawText: { type: String, required: true, set: encryptField, get: decryptField },
     textHash: { type: String, index: true },
     aiAnalysis: {
       overallScore: { type: Number, default: 0 },
@@ -61,7 +63,7 @@ const ResumeSchema = new Schema<IResume>(
       },
     ],
   },
-  { timestamps: true }
+  { timestamps: true, toJSON: { getters: true }, toObject: { getters: true } }
 );
 
 export default mongoose.model<IResume>('Resume', ResumeSchema);

@@ -1,5 +1,4 @@
 import { Request, Response } from 'express';
-import jwt from 'jsonwebtoken';
 import User from '../models/User';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
@@ -9,10 +8,12 @@ import Job from '../models/Job';
 import Notes from '../models/Notes';
 import Resume from '../models/Resume';
 import Roadmap from '../models/Roadmap';
+import Session from '../models/Session';
 import { env } from '../config/env';
 import { emailEnabled, sendPasswordResetEmail } from '../services/emailService';
 import { clientIp } from '../middleware/rateLimit';
 import { publicUser } from '../utils/publicUser';
+import { issueSession, revokeAllForUser, revokeByRefreshToken, rotateSession } from '../services/sessionService';
 import { email as cleanEmail, text } from '../utils/validate';
 import { clearFailures, countHit, lockedFor, recordFailure } from '../services/attemptLimiter';
 
@@ -26,15 +27,6 @@ const tooMany = (res: Response, seconds: number): void => {
   res.status(429).json({ message: `Too many failed sign-in attempts. Try again in ${Math.max(1, Math.ceil(seconds / 60))} minute${seconds > 60 ? 's' : ''}.` });
 };
 
-// How long a login lasts. Admin tokens are short because they can do the most damage if one leaks; guests are deleted after 24h anyway.
-const TOKEN_LIFETIME: Record<string, string> = { Admin: '8h', Guest: '24h' };
-
-const generateToken = (id: string, role?: string): string => {
-  return jwt.sign({ id }, env.JWT_SECRET, {
-    algorithm: 'HS256', // pinned, and checked again in protect(), so a token can never pick its own algorithm
-    expiresIn: (TOKEN_LIFETIME[role || ''] || env.JWT_EXPIRES_IN) as any,
-  });
-};
 
 
 // Turn a thrown error into the right HTTP response instead of a blanket 500.
@@ -116,7 +108,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 
     res.status(201).json({
       success: true,
-      token: generateToken((user._id as unknown) as string, user.userRole),
+      ...(await issueSession(user, req)),
       user: publicUser(user),
     });
   } catch (error) {
@@ -186,7 +178,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
       res.json({
         success: true,
-        token: generateToken((adminUser._id as unknown) as string, 'Admin'),
+        ...(await issueSession(adminUser, req)),
         user: publicUser(adminUser),
       });
       return;
@@ -209,7 +201,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
     res.json({
       success: true,
-      token: generateToken((user._id as unknown) as string, user.userRole),
+      ...(await issueSession(user, req)),
       user: publicUser(user),
     });
   } catch (error) {
@@ -348,9 +340,10 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
     user.passwordChangedAt = new Date();
     user.sessionsValidAfter = nowToSecond(); // every other device is signed out
     await user.save();
+    await revokeAllForUser(user._id);
     res.json({
       success: true,
-      token: generateToken((user._id as unknown) as string, user.userRole), // this device stays signed in
+      ...(await issueSession(user, req)), // a brand-new session for this device only
       message: 'Password updated. Other devices have been signed out.',
     });
   } catch (error) {
@@ -364,6 +357,7 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
 export const logoutAll = async (req: Request, res: Response): Promise<void> => {
   try {
     await User.updateOne({ _id: (req as any).user._id }, { $set: { sessionsValidAfter: nowToSecond() } });
+    await revokeAllForUser((req as any).user._id);
     res.json({ success: true, message: 'Signed out everywhere.' });
   } catch (error) {
     sendAuthError(res, error, 'Sign out everywhere');
@@ -447,7 +441,9 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
     user.password = password; // hashed by the model's pre-save hook
     user.passwordResetTokenHash = undefined; // single use
     user.passwordResetExpires = undefined;
+    user.sessionsValidAfter = nowToSecond();
     await user.save();
+    await revokeAllForUser(user._id); // whoever knew the old password is signed out everywhere
     res.json({ success: true, message: 'Your password has been updated. You can sign in now.' });
   } catch (error) {
     sendAuthError(res, error, 'Reset password');
@@ -462,7 +458,7 @@ const purgeExpiredGuests = async (): Promise<void> => {
   if (!expired.length) return;
   const ids = expired.map((u) => u._id);
   await Promise.all(
-    [Chat, Interview, Job, Notes, Resume, Roadmap].map((m: any) => m.deleteMany({ user: { $in: ids } }))
+    [Chat, Interview, Job, Notes, Resume, Roadmap, Session].map((m: any) => m.deleteMany({ user: { $in: ids } }))
   );
   await User.deleteMany({ _id: { $in: ids } });
 };
@@ -470,7 +466,7 @@ const purgeExpiredGuests = async (): Promise<void> => {
 // @desc    Start guest mode: a private, throwaway account per visitor (deleted after 24 hours)
 // @route   POST /api/auth/guest
 // @access  Public
-export const guestLogin = async (_req: Request, res: Response): Promise<void> => {
+export const guestLogin = async (req: Request, res: Response): Promise<void> => {
   try {
     purgeExpiredGuests().catch((e) => console.error('Guest cleanup error:', e));
 
@@ -487,10 +483,43 @@ export const guestLogin = async (_req: Request, res: Response): Promise<void> =>
 
     res.status(201).json({
       success: true,
-      token: generateToken((user._id as unknown) as string, user.userRole),
+      ...(await issueSession(user, req)),
       user: publicUser(user),
     });
   } catch (error) {
     sendAuthError(res, error, 'Could not start guest mode');
+  }
+};
+
+// @desc    Swap a refresh token for a new access token + a new refresh token (the old refresh token stops working)
+// @route   POST /api/auth/refresh
+// @access  Public (the refresh token is the credential)
+export const refresh = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const refreshToken = typeof req.body.refreshToken === 'string' && req.body.refreshToken.length <= 200 ? req.body.refreshToken : '';
+    if (!refreshToken) {
+      res.status(401).json({ message: 'Please sign in again.' });
+      return;
+    }
+    const result = await rotateSession(refreshToken, req);
+    if (!result.ok) {
+      res.status(401).json({ message: 'Your session has ended. Please sign in again.' });
+      return;
+    }
+    res.json({ success: true, ...result.tokens, user: publicUser(result.user) });
+  } catch (error) {
+    sendAuthError(res, error, 'Could not refresh the session');
+  }
+};
+
+// @desc    Sign out this device: its session ends on the server right away
+// @route   POST /api/auth/logout
+// @access  Public (the refresh token identifies the session; the answer is always the same)
+export const logout = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (typeof req.body.refreshToken === 'string' && req.body.refreshToken.length <= 200) await revokeByRefreshToken(req.body.refreshToken);
+    res.json({ success: true });
+  } catch (error) {
+    sendAuthError(res, error, 'Sign out');
   }
 };
