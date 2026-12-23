@@ -20,7 +20,7 @@ const protect = async (req: AuthRequest, res: Response, next: NextFunction): Pro
   }
 
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET) as { id: string };
+    const decoded = jwt.verify(token, env.JWT_SECRET) as { id: string; iat?: number };
     const user = await User.findById(decoded.id).select('-password');
 
     if (!user) {
@@ -30,6 +30,11 @@ const protect = async (req: AuthRequest, res: Response, next: NextFunction): Pro
 
     if (user.suspended) {
       res.status(403).json({ message: 'Not authorized, account is suspended' });
+      return;
+    }
+
+    if (user.sessionsValidAfter && (decoded.iat ?? 0) * 1000 < user.sessionsValidAfter.getTime()) {
+      res.status(401).json({ message: 'Not authorized, session ended. Please sign in again.' });
       return;
     }
 

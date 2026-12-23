@@ -18,7 +18,7 @@ export const StillLoading: React.FC<{ active?: boolean }> = ({ active = true }) 
   return <p className="still-loading" role="status">Still loading… the server may be waking up, this can take a few seconds.</p>;
 };
 
-type Variant = 'cards' | 'chat' | 'form' | 'list';
+type Variant = 'cards' | 'chat' | 'form' | 'list' | 'admin-dash';
 
 /**
  * Skeleton for the content area only. The sidebar stays mounted, and the head and card sizes match
@@ -50,6 +50,28 @@ export const PageSkeleton: React.FC<{ variant?: Variant; head?: boolean }> = ({ 
       <div className="skel-stack">
         {[0, 1, 2, 3].map((i) => <div className="loading-card" key={i}><div className="skel short" /><div className="skel mid" /></div>)}
       </div>
+    )}
+    {variant === 'admin-dash' && (
+      <>
+        <div className="adm-stat-grid">
+          {[0, 1, 2, 3].map((i) => (
+            <div className="card adm-stat" key={i}>
+              <div className="skel" style={{ height: 14, width: '55%' }} />
+              <div className="skel" style={{ height: 34, width: '38%', margin: '14px 0 10px' }} />
+              <div className="skel" style={{ height: 12, width: '80%' }} />
+            </div>
+          ))}
+        </div>
+        {[0, 1].map((r) => (
+          <div className="adm-row wide-left" key={r}>
+            <div className="card adm-panel"><div className="skel" style={{ height: 18, width: '32%' }} /><div className="skel" style={{ height: 170, marginTop: 20 }} /></div>
+            <div className="card adm-panel"><div className="skel" style={{ height: 18, width: '40%' }} /><div className="skel" style={{ height: 170, marginTop: 20 }} /></div>
+          </div>
+        ))}
+        <div className="adm-row thirds">
+          {[0, 1, 2].map((i) => <div className="card adm-panel" key={i}><div className="skel" style={{ height: 18, width: '45%' }} /><div className="skel" style={{ height: 56, marginTop: 18 }} /></div>)}
+        </div>
+      </>
     )}
     {variant === 'cards' && (
       <div className="skel-stack">

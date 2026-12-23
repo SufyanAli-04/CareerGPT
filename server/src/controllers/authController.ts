@@ -128,12 +128,16 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     // Admin sign-in: checked against ADMIN_EMAIL + ADMIN_PASSWORD_HASH from the backend environment.
     // There is no admin password in the code. If either variable is unset, admin sign-in is simply off.
     if (env.ADMIN_EMAIL && email === env.ADMIN_EMAIL) {
-      const ok = env.ADMIN_PASSWORD_HASH ? await bcrypt.compare(String(password), env.ADMIN_PASSWORD_HASH) : false;
+      let adminUser = await User.findOne({ email });
+      // Once the admin has changed their password in the app, that password is the one that counts.
+      // Until then the environment hash is used, so a fresh deployment can always be signed into.
+      const ok = adminUser?.passwordChangedAt
+        ? await adminUser.matchPassword(String(password))
+        : env.ADMIN_PASSWORD_HASH ? await bcrypt.compare(String(password), env.ADMIN_PASSWORD_HASH) : false;
       if (!ok) {
         res.status(401).json({ message: 'Invalid email or password' });
         return;
       }
-      let adminUser = await User.findOne({ email });
       if (!adminUser) {
         adminUser = await User.create({
           name: 'Admin',
@@ -314,6 +318,77 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// ─── Change password / sign out everywhere ────────────────────────────────────
+
+// Whole seconds, because a JWT's iat is in seconds: a token issued right after this moment stays valid.
+const nowToSecond = () => new Date(Math.floor(Date.now() / 1000) * 1000);
+
+// @desc    Change the signed-in user's password (current password required)
+// @route   PUT /api/auth/change-password
+// @access  Protected
+export const changePassword = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { currentPassword, newPassword } = req.body ?? {};
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || !currentPassword || !newPassword) {
+      res.status(400).json({ message: 'Enter your current password and a new password.' });
+      return;
+    }
+    if (newPassword.length < 8) {
+      res.status(400).json({ message: 'The new password must be at least 8 characters.' });
+      return;
+    }
+    if (newPassword.length > 128) {
+      res.status(400).json({ message: 'The new password is too long.' });
+      return;
+    }
+    const user = await User.findById((req as any).user._id);
+    if (!user) {
+      res.status(404).json({ message: 'User not found' });
+      return;
+    }
+    if (user.userRole === 'Guest') {
+      res.status(403).json({ message: 'Guest accounts have no password to change.' });
+      return;
+    }
+    // An admin who has never changed their password in the app still signs in with the environment hash.
+    const adminOnEnvPassword = user.userRole === 'Admin' && !user.passwordChangedAt;
+    const currentOk = adminOnEnvPassword
+      ? (env.ADMIN_PASSWORD_HASH ? await bcrypt.compare(currentPassword, env.ADMIN_PASSWORD_HASH) : false)
+      : await user.matchPassword(currentPassword);
+    if (!currentOk) {
+      res.status(400).json({ message: 'Your current password is not correct.' });
+      return;
+    }
+    if (newPassword === currentPassword) {
+      res.status(400).json({ message: 'Choose a new password that is different from the current one.' });
+      return;
+    }
+    user.password = newPassword; // hashed by the model's pre-save hook
+    user.passwordChangedAt = new Date();
+    user.sessionsValidAfter = nowToSecond(); // every other device is signed out
+    await user.save();
+    res.json({
+      success: true,
+      token: generateToken((user._id as unknown) as string), // this device stays signed in
+      message: 'Password updated. Other devices have been signed out.',
+    });
+  } catch (error) {
+    sendAuthError(res, error, 'Change password');
+  }
+};
+
+// @desc    Sign out of every device (all existing tokens stop working)
+// @route   POST /api/auth/logout-all
+// @access  Protected
+export const logoutAll = async (req: Request, res: Response): Promise<void> => {
+  try {
+    await User.updateOne({ _id: (req as any).user._id }, { $set: { sessionsValidAfter: nowToSecond() } });
+    res.json({ success: true, message: 'Signed out everywhere.' });
+  } catch (error) {
+    sendAuthError(res, error, 'Sign out everywhere');
   }
 };
 

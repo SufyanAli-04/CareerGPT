@@ -50,7 +50,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
           <div className="w-14 h-14 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto" />
           <div className="space-y-1">
             <h3 className="text-xl font-bold">Redirecting to Admin Portal</h3>
-            <p className="text-sm text-gray-400">Loading secure admin dashboard telemetry... 🔒</p>
+            <p className="text-sm text-gray-400">Loading the admin dashboard…</p>
           </div>
         </div>
       </div>

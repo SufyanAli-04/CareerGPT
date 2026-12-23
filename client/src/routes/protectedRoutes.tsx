@@ -32,6 +32,7 @@ const AdminDashboard = lazy(() => import('../pages/Admin/AdminDashboard'));
 const AdminUsers = lazy(() => import('../pages/Admin/AdminUsers'));
 const AdminJobs = lazy(() => import('../pages/Admin/AdminJobs'));
 const AdminBookings = lazy(() => import('../pages/Admin/AdminBookings'));
+const AdminAccount = lazy(() => import('../pages/Admin/AdminAccount'));
 
 /** Rendered inside the persistent AppLayout (one sidebar, content-only swaps). */
 export const appLayoutRouteConfig: RouteConfigItem[] = [
@@ -47,6 +48,7 @@ export const appLayoutRouteConfig: RouteConfigItem[] = [
   { path: '/admin/users', element: <AdminOnly><AdminUsers /></AdminOnly> },
   { path: '/admin/jobs', element: <AdminOnly><AdminJobs /></AdminOnly> },
   { path: '/admin/bookings', element: <AdminOnly><AdminBookings /></AdminOnly> },
+  { path: '/admin/account', element: <AdminOnly><AdminAccount /></AdminOnly> },
 ];
 
 export const protectedRouteConfig: RouteConfigItem[] = [

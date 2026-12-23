@@ -12,6 +12,10 @@ export interface IUser extends Document {
   experienceLevel?: string;
   guestExpiresAt?: Date;
   lastLoginAt?: Date;
+  // Set when the account owner changes their password inside the app. Admin sign-in then checks this stored password.
+  passwordChangedAt?: Date;
+  // Tokens issued before this moment are rejected (used by change password and sign out everywhere).
+  sessionsValidAfter?: Date;
   goals?: string[];
   firstName?: string;
   lastName?: string;
@@ -58,6 +62,8 @@ const UserSchema = new Schema<IUser>(
     // Set only on throwaway guest accounts; they and their data are removed once this passes.
     guestExpiresAt: { type: Date },
     lastLoginAt: { type: Date },
+    passwordChangedAt: { type: Date },
+    sessionsValidAfter: { type: Date },
     goals: { type: [String], default: [] },
     firstName: { type: String, default: '' },
     lastName: { type: String, default: '' },

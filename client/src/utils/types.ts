@@ -21,6 +21,8 @@ export interface User {
   plan?: string;
   onboardingCompleted?: boolean;
   planRenewsAt?: string;
+  createdAt?: string;
+  lastLoginAt?: string;
 }
 
 export interface AuthState {

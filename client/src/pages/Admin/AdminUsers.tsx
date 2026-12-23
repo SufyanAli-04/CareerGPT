@@ -11,6 +11,7 @@ const PAGE_SIZE = 8;
 const AdminUsers: React.FC = () => {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [overall, setOverall] = useState<number | null>(null); // kept between loads so the count never flickers
+  const [admins, setAdmins] = useState(0);
   const [total, setTotal] = useState(0);
   const [pages, setPages] = useState(1);
   const [page, setPage] = useState(1);
@@ -44,6 +45,7 @@ const AdminUsers: React.FC = () => {
         if (!alive) return;
         setUsers(res.data.users);
         setOverall(res.data.overall);
+        setAdmins(res.data.admins ?? 0);
         setTotal(res.data.pagination.total);
         setPages(res.data.pagination.pages);
         if (page > res.data.pagination.pages) setPage(res.data.pagination.pages);
@@ -91,7 +93,7 @@ const AdminUsers: React.FC = () => {
   return (
     <div>
       <AdminHead title="Users" text="Everyone with a CareerGPT account. Suspend or delete accounts from here — the admin account is protected.">
-        {overall !== null && <span className="adm-count-note"><b>{overall}</b> total users</span>}
+        {overall !== null && <span className="adm-count-note"><b>{overall}</b> {overall === 1 ? 'user' : 'users'} + <b>{admins}</b> {admins === 1 ? 'admin' : 'admins'}</span>}
       </AdminHead>
 
       <div className="adm-filters">
@@ -165,7 +167,7 @@ const AdminUsers: React.FC = () => {
                 })}
               </tbody>
             </table>
-            <Pager page={page} pages={pages} pageSize={PAGE_SIZE} total={total} noun="users" onPage={setPage} />
+            <Pager page={page} pages={pages} pageSize={PAGE_SIZE} total={total} noun="accounts" onPage={setPage} />
           </>
         )}
       </div>

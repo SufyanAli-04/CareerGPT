@@ -94,6 +94,7 @@ export interface ActivityEvent {
 
 export interface DashboardStats {
   totalUsers: number;
+  adminAccounts: number;
   activeUsers: number;
   premiumUsers: number;
   proUsers: number;
@@ -103,7 +104,11 @@ export interface DashboardStats {
   totalJobMatches: number;
   totalInterviews: number;
   totalRoadmaps: number;
-  weeklySignups: { label: string; count: number }[];
+  dailySignups: { label: string; count: number }[];
+  planMix: { free: number; pro: number; premium: number };
+  attention: { pendingBookings: number; draftJobs: number; expiredJobs: number; suspendedUsers: number };
+  jobs: { live: number; draft: number; expired: number; total: number };
+  bookings: { pending: number; upcoming: number; completed: number; cancelled: number; total: number };
   features: { name: string; count: number }[];
 }
 

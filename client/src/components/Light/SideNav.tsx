@@ -21,6 +21,7 @@ const ACCOUNT: Item[] = [
   { label: 'My Profile', to: '/profile', icon: ICONS.profile },
   { label: 'Settings', to: '/settings', icon: ICONS.settings },
 ];
+const ADMIN_ACCOUNT: Item[] = [{ label: 'Account', to: '/admin/account', icon: ICONS.profile }];
 const ADMIN: Item[] = [
   { label: 'Admin Dashboard', to: '/admin/dashboard', icon: ICONS.dashboard },
   { label: 'Users', to: '/admin/users', icon: ICONS.users },
@@ -59,7 +60,7 @@ const SideNav: React.FC<{ onLogout: () => void; onNavigate?: () => void; open?: 
         </>
       )}
       <div className="sn-label">Account</div>
-      {ACCOUNT.map((i) => <NavItem key={i.to} {...i} onNavigate={onNavigate} />)}
+      {(isAdmin ? ADMIN_ACCOUNT : ACCOUNT).map((i) => <NavItem key={i.to} {...i} onNavigate={onNavigate} />)}
       <div className="sn-spacer" />
       <div className="sn-user">
         <span className="sn-avatar">

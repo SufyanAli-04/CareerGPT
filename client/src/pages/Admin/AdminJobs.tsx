@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import adminService, {
   CURRENCIES, EXPERIENCE_LEVELS, JOB_CATEGORIES, JOB_TYPES, type JobInput, type JobListing,
 } from '../../services/adminService';
@@ -26,6 +27,8 @@ const toForm = (j: JobListing): JobInput => ({
 });
 
 const AdminJobs: React.FC = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [jobs, setJobs] = useState<JobListing[]>([]);
   const [totals, setTotals] = useState<{ all: number; live: number } | null>(null);
   const [total, setTotal] = useState(0);
@@ -84,6 +87,14 @@ const AdminJobs: React.FC = () => {
     setFormError('');
     setFormOpen(true);
   };
+  // Arriving from the dashboard's "Add job" button opens the form straight away.
+  useEffect(() => {
+    if ((location.state as { openAdd?: boolean } | null)?.openAdd) {
+      openForm(null);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state]);
   const closeForm = useCallback(() => { if (!saving) setFormOpen(false); }, [saving]);
   const set = (k: keyof JobInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));

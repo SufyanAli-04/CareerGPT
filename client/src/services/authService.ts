@@ -22,4 +22,9 @@ export const authService = {
 
   updateProfile: (data: Partial<User>) =>
     api.put('/auth/profile', data),
+
+  // Verified on the server against the current password. Returns a fresh token for this device.
+  changePassword: (data: { currentPassword: string; newPassword: string }) =>
+    api.put<{ success: boolean; token: string; message: string }>('/auth/change-password', data),
+  logoutAll: () => api.post<{ success: boolean; message: string }>('/auth/logout-all'),
 };

@@ -225,7 +225,7 @@ const Profile: React.FC = () => {
           <div className="profile-top">
             <span className="avatar">{avatar}</span>
             <div style={{ flex: 1, minWidth: 200 }}>
-              <h3>{user?.name || 'Loading…'}</h3>
+              <h3 className="row" style={{ gap: 10, flexWrap: 'wrap' }}>{user?.name || 'Loading…'}{user && <span className="plan-badge">{cfg.name.toUpperCase()}</span>}</h3>
               <p>{[user?.targetRole, place].filter(Boolean).join(' · ') || 'Add your details below'}</p>
             </div>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={onAvatar} />

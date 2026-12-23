@@ -47,21 +47,26 @@ const jobDisplayStatus = (job: { status?: string; deadline?: Date }): 'live' | '
 };
 
 // ─── 1. Admin Dashboard Stats ──────────────────────────────────────────────────
+// "Users" means ordinary accounts (role User). Admin accounts are counted separately and guests are never counted,
+// so the dashboard, the Users page header and the plan counts always agree.
+const COUNTED_USERS = { userRole: 'User' };
+
+const pktToday = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+
 export const getDashboardStats = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const now = Date.now();
-    const weekMs = 7 * DAY;
-    // Start of the current week (Monday), then 7 earlier weeks.
-    const monday = new Date();
-    monday.setHours(0, 0, 0, 0);
-    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-    const firstWeek = new Date(monday.getTime() - 7 * weekMs);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const firstDay = new Date(today.getTime() - 13 * DAY); // 14 days including today
 
     const [
       totalUsers,
+      adminAccounts,
       activeUsers,
       proUsers,
       premiumPlanUsers,
+      suspendedUsers,
       totalResumes,
       totalJobMatches,
       totalChats,
@@ -69,34 +74,54 @@ export const getDashboardStats = async (req: AuthRequest, res: Response): Promis
       totalRoadmaps,
       totalNotes,
       recentSignups,
+      jobs,
+      bookings,
     ] = await Promise.all([
-      User.countDocuments(NOT_GUEST),
-      User.countDocuments({ ...NOT_GUEST, lastLoginAt: { $gte: new Date(now - 30 * DAY) } }),
-      User.countDocuments({ userRole: 'User', plan: { $in: DB_VALUES.pro } }),
-      User.countDocuments({ userRole: 'User', plan: { $in: DB_VALUES.premium } }),
+      User.countDocuments(COUNTED_USERS),
+      User.countDocuments({ userRole: 'Admin' }),
+      User.countDocuments({ ...COUNTED_USERS, lastLoginAt: { $gte: new Date(now - 7 * DAY) } }),
+      User.countDocuments({ ...COUNTED_USERS, plan: { $in: DB_VALUES.pro } }),
+      User.countDocuments({ ...COUNTED_USERS, plan: { $in: DB_VALUES.premium } }),
+      User.countDocuments({ ...COUNTED_USERS, suspended: true }),
       Resume.countDocuments(),
       Job.countDocuments(),
       Chat.countDocuments(),
       Interview.countDocuments(),
       Roadmap.countDocuments(),
       Notes.countDocuments(),
-      User.find({ ...NOT_GUEST, createdAt: { $gte: firstWeek } }).select('createdAt').lean(),
+      User.find({ ...COUNTED_USERS, createdAt: { $gte: firstDay } }).select('createdAt').lean(),
+      JobListing.find().select('status deadline').lean(),
+      Booking.find().select('status date').lean(),
     ]);
 
-    const weeklySignups = Array.from({ length: 8 }, (_, i) => {
-      const start = new Date(firstWeek.getTime() + i * weekMs);
-      const end = new Date(start.getTime() + weekMs);
+    const dailySignups = Array.from({ length: 14 }, (_, i) => {
+      const start = new Date(firstDay.getTime() + i * DAY);
+      const end = new Date(start.getTime() + DAY);
       const count = recentSignups.filter((u: any) => u.createdAt >= start && u.createdAt < end).length;
       return { label: `${getMonthName(start.getMonth())} ${start.getDate()}`, count };
     });
 
-    const premiumUsers = proUsers + premiumPlanUsers;
+    const jobCounts = { live: 0, draft: 0, expired: 0 };
+    jobs.forEach((j: any) => { jobCounts[jobDisplayStatus(j)] += 1; });
+
+    // Same rules as the Session Bookings page: an approved session in the past counts as completed.
+    const todayKey = pktToday();
+    const bookingCounts = { pending: 0, upcoming: 0, completed: 0, cancelled: 0 };
+    bookings.forEach((b: any) => {
+      if (b.status === 'cancelled') bookingCounts.cancelled += 1;
+      else if (b.status === 'completed') bookingCounts.completed += 1;
+      else if (b.status === 'pending') bookingCounts.pending += 1;
+      else if (b.date < todayKey) bookingCounts.completed += 1;
+      else bookingCounts.upcoming += 1;
+    });
+
     res.json({
       success: true,
       stats: {
         totalUsers,
+        adminAccounts,
         activeUsers,
-        premiumUsers,
+        premiumUsers: proUsers + premiumPlanUsers,
         proUsers,
         premiumPlanUsers,
         // Plan price x accounts on that plan. Stripe stays in test mode, so this is a demo figure, not real money.
@@ -105,7 +130,11 @@ export const getDashboardStats = async (req: AuthRequest, res: Response): Promis
         totalJobMatches,
         totalInterviews,
         totalRoadmaps,
-        weeklySignups,
+        dailySignups,
+        planMix: { free: Math.max(0, totalUsers - proUsers - premiumPlanUsers), pro: proUsers, premium: premiumPlanUsers },
+        attention: { pendingBookings: bookingCounts.pending, draftJobs: jobCounts.draft, expiredJobs: jobCounts.expired, suspendedUsers },
+        jobs: { ...jobCounts, total: jobs.length },
+        bookings: { ...bookingCounts, total: bookings.length },
         features: [
           { name: 'Resume Analyzer', count: totalResumes },
           { name: 'Job Matcher', count: totalJobMatches },
@@ -255,16 +284,19 @@ export const getUsers = async (req: AuthRequest, res: Response): Promise<void> =
       const rx = escapeRegex(search.trim());
       query.$or = [{ name: { $regex: rx, $options: 'i' } }, { email: { $regex: rx, $options: 'i' } }];
     }
+    // Guests are throwaway visitor accounts: only listed when you filter for them.
     if (['Admin', 'User', 'Guest'].includes(role)) query.userRole = role;
+    else query.userRole = { $ne: 'Guest' };
     if (status === 'active') query.suspended = { $ne: true };
     if (status === 'suspended') query.suspended = true;
     if (['free', 'pro', 'premium'].includes(plan)) query.plan = { $in: DB_VALUES[plan as 'free' | 'pro' | 'premium'] };
 
     const order: any = sort === 'oldest' ? { createdAt: 1 } : sort === 'name' ? { name: 1 } : { createdAt: -1 };
 
-    const [total, overall, users] = await Promise.all([
+    const [total, overall, admins, users] = await Promise.all([
       User.countDocuments(query),
-      User.countDocuments(NOT_GUEST),
+      User.countDocuments(COUNTED_USERS),
+      User.countDocuments({ userRole: 'Admin' }),
       User.find(query)
         .select('name email avatar userRole plan suspended createdAt')
         .sort(order)
@@ -278,6 +310,7 @@ export const getUsers = async (req: AuthRequest, res: Response): Promise<void> =
       success: true,
       users: users.map((u: any) => ({ ...u, plan: normalizePlan(u.plan), suspended: !!u.suspended })),
       overall,
+      admins,
       pagination: { total, page: pageNum, pages: Math.max(1, Math.ceil(total / limitNum)) },
     });
   } catch (error) {

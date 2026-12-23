@@ -7,7 +7,9 @@ import { InsideShell } from './InsideShell';
 import '../../styles/inner.css';
 
 const GUEST_BLOCKED = ['/chatbot', '/interview', '/roadmap', '/notes', '/how-it-works'];
-const ADMIN_ALLOWED = ['/how-it-works', '/profile', '/settings'];
+const ADMIN_ALLOWED = ['/how-it-works'];
+// Admins have one Account page instead of the job-seeker Profile and Settings.
+const ADMIN_ACCOUNT_REDIRECT = ['/profile', '/settings'];
 
 
 /** The ONE layout every logged-in (non-admin) route renders inside. */
@@ -34,9 +36,9 @@ export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean }> = ({
     }
   }, [user, pathname, navigate]);
   useEffect(() => {
-    if (isAdmin && !pathname.startsWith('/admin') && !ADMIN_ALLOWED.includes(pathname)) {
-      navigate('/admin/dashboard', { replace: true });
-    }
+    if (!isAdmin) return;
+    if (ADMIN_ACCOUNT_REDIRECT.includes(pathname)) navigate('/admin/account', { replace: true });
+    else if (!pathname.startsWith('/admin') && !ADMIN_ALLOWED.includes(pathname)) navigate('/admin/dashboard', { replace: true });
   }, [isAdmin, pathname, navigate]);
   useEffect(() => setOpen(false), [pathname]);
 

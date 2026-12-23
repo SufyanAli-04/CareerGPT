@@ -7,7 +7,7 @@ import { preloadAppPages } from '../../routes/protectedRoutes';
 
 const skeletonFor = (pathname: string) =>
   pathname === '/chatbot' ? 'chat'
-  : pathname === '/admin/dashboard' ? 'cards'
+  : pathname === '/admin/dashboard' ? 'admin-dash'
   : pathname.startsWith('/admin/') ? 'list'
   : pathname === '/profile' || pathname === '/settings' ? 'form'
   : pathname === '/notes' || pathname === '/roadmap' ? 'list'
