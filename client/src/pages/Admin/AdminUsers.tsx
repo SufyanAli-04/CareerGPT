@@ -1,274 +1,176 @@
-import React, { useState, useEffect } from 'react';
-import { normalizePlan, planName } from '../../config/plans';
-import { useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import { 
-  RiUserLine, RiSearchLine, RiDeleteBin7Line, RiProhibitedLine 
-} from 'react-icons/ri';
-import { useAuth } from '../../context/AuthContext';
-import adminService from '../../services/adminService';
-import type { AdminUser } from '../../services/adminService';
-import ConfirmModal from '../../components/Common/ConfirmModal';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import adminService, { type AdminUser } from '../../services/adminService';
+import {
+  AdminHead, AIcon, ConfirmDialog, type ConfirmState, EmptyState, formatDay, initials, Pager, PlanPill, Pill, TableSkeleton,
+} from '../../components/Light/AdminUI';
+import { StillLoading } from '../../components/Light/PageState';
+import { errorToast, successToast } from '../../utils/toast';
+
+const PAGE_SIZE = 8;
 
 const AdminUsers: React.FC = () => {
-  const { user } = useAuth();
-  const navigate = useNavigate();
-
-  // Guard routing
-  useEffect(() => {
-    if (user && user.userRole !== 'Admin') {
-      toast.error('Access denied: Admin credentials required.');
-      navigate('/dashboard');
-    }
-  }, [user, navigate]);
-
   const [users, setUsers] = useState<AdminUser[]>([]);
-  const [search, setSearch] = useState('');
+  const [overall, setOverall] = useState<number | null>(null); // kept between loads so the count never flickers
+  const [total, setTotal] = useState(0);
+  const [pages, setPages] = useState(1);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [selectedUserForDelete, setSelectedUserForDelete] = useState<string | null>(null);
+  const [error, setError] = useState(false);
 
-  const fetchUsers = async () => {
-    try {
-      setLoading(true);
-      const res = await adminService.getUsers(search, page, 10);
-      if (res.data?.success) {
-        setUsers(res.data.users);
-        setTotalPages(res.data.pagination.pages || 1);
-        setTotalCount(res.data.pagination.total || 0);
-      }
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to load users list.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [search, setSearch] = useState('');
+  const [debounced, setDebounced] = useState('');
+  const [role, setRole] = useState('');
+  const [status, setStatus] = useState('');
+  const [plan, setPlan] = useState('');
+  const [sort, setSort] = useState('newest');
+  const [tick, setTick] = useState(0);
+
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const firstLoad = useRef(true);
 
   useEffect(() => {
-    if (user && user.userRole === 'Admin') {
-      fetchUsers();
-    }
-  }, [search, page, user]);
+    const t = window.setTimeout(() => setDebounced(search.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
 
-  const handleToggleSuspendUser = async (id: string) => {
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError(false);
+    adminService
+      .getUsers({ search: debounced, role, status, plan, sort, page, limit: PAGE_SIZE })
+      .then((res) => {
+        if (!alive) return;
+        setUsers(res.data.users);
+        setOverall(res.data.overall);
+        setTotal(res.data.pagination.total);
+        setPages(res.data.pagination.pages);
+        if (page > res.data.pagination.pages) setPage(res.data.pagination.pages);
+      })
+      .catch(() => { if (alive) setError(true); })
+      .finally(() => { if (alive) { setLoading(false); firstLoad.current = false; } });
+    return () => { alive = false; };
+  }, [debounced, role, status, plan, sort, page, tick]);
+
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  const filtersOn = !!(debounced || role || status || plan);
+  const resetFilters = () => { setSearch(''); setDebounced(''); setRole(''); setStatus(''); setPlan(''); setPage(1); };
+  const onFilter = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLSelectElement>) => { set(e.target.value); setPage(1); };
+
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
     try {
-      const res = await adminService.toggleSuspendUser(id);
-      if (res.data?.success) {
-        toast.success(res.data.message);
-        fetchUsers();
-      }
+      await fn();
+      successToast(ok);
+      setConfirm(null);
+      reload();
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to update user state');
+      errorToast(err?.response?.data?.message || 'That did not work. Please try again.');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleDeleteUser = async () => {
-    if (!selectedUserForDelete) return;
-    try {
-      const res = await adminService.deleteUser(selectedUserForDelete);
-      if (res.data?.success) {
-        toast.success('User and associated data deleted.');
-        setSelectedUserForDelete(null);
-        fetchUsers();
-      }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to delete user');
-    }
-  };
+  const suspend = (u: AdminUser) => setConfirm({
+    title: `Suspend ${u.name}?`,
+    text: `${u.name} will not be able to sign in until you reactivate the account. Their data stays untouched.`,
+    yes: 'Suspend user', danger: true, icon: 'ban',
+    onYes: () => run(() => adminService.toggleSuspendUser(u._id), `${u.name} suspended.`),
+  });
+  const activate = (u: AdminUser) => run(() => adminService.toggleSuspendUser(u._id), `${u.name} reactivated.`);
+  const remove = (u: AdminUser) => setConfirm({
+    title: `Delete ${u.name}?`,
+    text: 'This permanently deletes the account and all of its data. This cannot be undone.',
+    yes: 'Delete user', danger: true, icon: 'trash',
+    onYes: () => run(() => adminService.deleteUser(u._id), `${u.name} deleted.`),
+  });
 
-  if (!user || user.userRole !== 'Admin') {
-    return null;
-  }
+  const showSkeleton = loading && firstLoad.current;
 
   return (
-    <div className="mx-auto w-full pt-4 max-w-7xl">
-      {/* Header */}
-      <div className="mb-8 flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <RiUserLine className="text-purple-400 text-2xl shadow-neon" />
-            <h1 className="text-3xl font-bold text-white bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-fuchsia-300">
-              Users Management
-            </h1>
-          </div>
-          <p className="text-sm text-gray-400">Suspend/Unsuspend accounts, delete inactive profiles, and review users operation metrics.</p>
+    <div>
+      <AdminHead title="Users" text="Everyone with a CareerGPT account. Suspend or delete accounts from here — the admin account is protected.">
+        {overall !== null && <span className="ad-count-note"><b>{overall}</b> total users</span>}
+      </AdminHead>
+
+      <div className="ad-filters">
+        <div className="ad-search">
+          <AIcon name="search" />
+          <input className="ad-input" type="search" placeholder="Search by name or email…" aria-label="Search users" value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
+        <select className="ad-input" aria-label="Filter by role" value={role} onChange={onFilter(setRole)}>
+          <option value="">All roles</option><option value="Admin">Admin</option><option value="User">User</option><option value="Guest">Guest</option>
+        </select>
+        <select className="ad-input" aria-label="Filter by status" value={status} onChange={onFilter(setStatus)}>
+          <option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option>
+        </select>
+        <select className="ad-input" aria-label="Filter by plan" value={plan} onChange={onFilter(setPlan)}>
+          <option value="">All plans</option><option value="free">Free</option><option value="pro">Pro</option><option value="premium">Premium</option>
+        </select>
+        <select className="ad-input" aria-label="Sort users" value={sort} onChange={onFilter(setSort)}>
+          <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Name A–Z</option>
+        </select>
       </div>
 
-      <div className="space-y-5 animate-fade-in-up">
-        {/* Search bar */}
-        <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
-          <div className="relative w-full md:w-80">
-            <RiSearchLine className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Search by name or email..."
-              className="w-full bg-white/[0.03] border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white outline-none focus:border-purple-500/50 placeholder:text-gray-500"
-            />
-          </div>
-          <span className="text-xs text-gray-400 font-semibold">Total Accounts: {totalCount}</span>
-        </div>
-
-        {/* Users table */}
-        <div className="saas-card border border-white/5 bg-[#090812]/40 backdrop-blur-md rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+      <div className="card ad-table-card" aria-busy={loading}>
+        {showSkeleton ? (
+          <><TableSkeleton /><div style={{ padding: '0 16px 14px' }}><StillLoading /></div></>
+        ) : error ? (
+          <EmptyState icon="alert" title="Couldn't load users" text="The server didn't answer. Nothing was changed, so try again."
+            action={<button type="button" className="btn" onClick={reload}>Retry</button>} />
+        ) : users.length === 0 ? (
+          <EmptyState icon="users" title="No users match your search" text="Try a different name or email, or clear the filters to see everyone again."
+            action={filtersOn ? <button type="button" className="btn ghost" onClick={resetFilters}>Clear search and filters</button> : undefined} />
+        ) : (
+          <>
+            <table className="ad-tbl" aria-label="Users" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
               <thead>
-                <tr className="border-b border-white/5 text-[11px] text-gray-400 uppercase tracking-widest bg-white/[0.01]">
-                  <th className="py-4 px-6">User</th>
-                  <th className="py-4 px-6">Joined</th>
-                  <th className="py-4 px-6">Role</th>
-                  <th className="py-4 px-6">Plan</th>
-                  <th className="py-4 px-6 text-center">Telemetry (Res/Int/Rdm)</th>
-                  <th className="py-4 px-6 text-center">Status</th>
-                  <th className="py-4 px-6 text-right">Actions</th>
-                </tr>
+                <tr><th>User</th><th>Role</th><th>Plan</th><th>Status</th><th className="ad-col-md">Joined</th><th style={{ textAlign: 'right' }}>Actions</th></tr>
               </thead>
               <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={7} className="py-12 text-center text-gray-500 text-sm">
-                      <span className="inline-block w-6 h-6 border-2 border-purple-500 border-t-transparent rounded-full animate-spin mr-2" />
-                      Loading users...
-                    </td>
-                  </tr>
-                ) : users.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="py-12 text-center text-gray-500 text-sm">No users matched search criteria.</td>
-                  </tr>
-                ) : (
-                  users.map((u) => (
-                    <tr key={u._id} className="border-b border-white/5 hover:bg-white/[0.01] transition-all">
-                      <td className="py-4 px-6">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-500/20 to-fuchsia-500/10 border border-purple-500/30 flex items-center justify-center text-purple-300 font-bold text-xs uppercase">
-                            {u.avatar ? (
-                              <img src={u.avatar} alt="avatar" className="w-full h-full rounded-full object-cover" />
-                            ) : (
-                              u.name.slice(0, 2)
-                            )}
-                          </div>
-                          <div className="flex flex-col">
-                            <span className="text-sm font-semibold text-white">{u.name}</span>
-                            <span className="text-xs text-gray-400">{u.email}</span>
-                          </div>
+                {users.map((u) => {
+                  const isAdmin = u.userRole === 'Admin';
+                  return (
+                    <tr key={u._id}>
+                      <td className="cell-main">
+                        <div className="ad-cell-user">
+                          <span className={`ad-avatar${isAdmin ? ' amber' : ''}`}>{initials(u.name)}</span>
+                          <span><b>{u.name}</b><small>{u.email}</small></span>
                         </div>
                       </td>
-
-                      <td className="py-4 px-6 text-sm text-gray-300">
-                        {new Date(u.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
-                      </td>
-
-                      <td className="py-4 px-6">
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                          u.userRole === 'Admin' 
-                            ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30' 
-                            : 'bg-white/5 text-gray-400 border border-white/5'
-                        }`}>
-                          {u.userRole}
-                        </span>
-                      </td>
-
-                      <td className="py-4 px-6">
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                          normalizePlan(u.plan) === 'premium'
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                            : normalizePlan(u.plan) === 'pro'
-                              ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                              : 'bg-white/5 text-gray-400 border border-white/5'
-                        }`}>
-                          {planName(u.plan)}
-                        </span>
-                      </td>
-
-                      <td className="py-4 px-6 text-center text-sm font-mono text-gray-300">
-                        {u.activity?.resumes || 0} / {u.activity?.interviews || 0} / {u.activity?.roadmaps || 0}
-                      </td>
-
-                      <td className="py-4 px-6 text-center">
-                        <span className={`text-[10px] font-bold px-2 py-1 rounded-full ${
-                          u.suspended 
-                            ? 'bg-red-500/10 text-red-400 border border-red-500/20' 
-                            : 'bg-green-500/10 text-green-400 border border-green-500/20'
-                        }`}>
-                          {u.suspended ? 'Suspended' : 'Active'}
-                        </span>
-                      </td>
-
-                      <td className="py-4 px-6 text-right">
-                        {u.userRole !== 'Admin' ? (
-                          <div className="flex items-center justify-end gap-2.5">
-                            <button
-                              onClick={() => handleToggleSuspendUser(u._id)}
-                              title={u.suspended ? "Unsuspend User" : "Suspend User"}
-                              className={`p-2 rounded-lg border transition-all cursor-pointer ${
-                                u.suspended 
-                                  ? 'border-green-500/20 bg-green-500/10 text-green-400 hover:bg-green-500/20' 
-                                  : 'border-red-500/20 bg-red-500/10 text-red-400 hover:bg-red-500/20'
-                              }`}
-                            >
-                              <RiProhibitedLine size={15} />
-                            </button>
-                            <button
-                              onClick={() => setSelectedUserForDelete(u._id)}
-                              title="Delete User Data"
-                              className="p-2 rounded-lg border border-white/10 hover:border-red-500/40 bg-white/5 hover:bg-red-500/10 text-gray-400 hover:text-red-400 transition-all cursor-pointer"
-                            >
-                              <RiDeleteBin7Line size={15} />
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-gray-500 italic pr-3 select-none">Protected</span>
-                        )}
+                      <td data-label="Role"><Pill tone={isAdmin ? 'amber' : 'grey'}>{u.userRole}</Pill></td>
+                      <td data-label="Plan"><PlanPill plan={u.plan} /></td>
+                      <td data-label="Status"><Pill tone={u.suspended ? 'red' : 'green'} dot>{u.suspended ? 'Suspended' : 'Active'}</Pill></td>
+                      <td data-label="Joined" className="ad-nowrap ad-muted ad-col-md">{formatDay(u.createdAt)}</td>
+                      <td data-label="Actions">
+                        <div className="ad-row-actions">
+                          {isAdmin ? (
+                            <span className="ad-protected" title="The admin account cannot be suspended or deleted"><AIcon name="lock" size={15} />Protected</span>
+                          ) : (
+                            <>
+                              {u.suspended ? (
+                                <button type="button" className="ad-act teal" onClick={() => activate(u)} disabled={busy} title={`Reactivate ${u.name}`}><AIcon name="check" size={15} />Activate</button>
+                              ) : (
+                                <button type="button" className="ad-act" onClick={() => suspend(u)} title={`Suspend ${u.name} — they will not be able to sign in`}><AIcon name="ban" size={15} />Suspend</button>
+                              )}
+                              <button type="button" className="ad-act danger" onClick={() => remove(u)} title={`Delete ${u.name} permanently`}><AIcon name="trash" size={15} />Delete</button>
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
-                  ))
-                )}
+                  );
+                })}
               </tbody>
             </table>
-          </div>
-
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between px-6 py-4 border-t border-white/5 bg-white/[0.01]">
-              <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="px-3.5 py-1.5 rounded-lg border border-white/10 text-xs font-semibold text-gray-300 hover:bg-white/5 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-              >
-                Previous
-              </button>
-              <span className="text-xs text-gray-400 font-medium">Page {page} of {totalPages}</span>
-              <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-                className="px-3.5 py-1.5 rounded-lg border border-white/10 text-xs font-semibold text-gray-300 hover:bg-white/5 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-              >
-                Next
-              </button>
-            </div>
-          )}
-        </div>
+            <Pager page={page} pages={pages} pageSize={PAGE_SIZE} total={total} noun="users" onPage={setPage} />
+          </>
+        )}
       </div>
 
-      <ConfirmModal
-        isOpen={selectedUserForDelete !== null}
-        onClose={() => setSelectedUserForDelete(null)}
-        onConfirm={handleDeleteUser}
-        title="Confirm User Account Deletion"
-        message="Are you absolutely sure you want to permanently delete this user and all of their related files, resumes, chatbot transcripts, interviews, and roadmap files? This action is permanent and cannot be undone."
-        confirmText="Permanently Delete User"
-        cancelText="Cancel"
-        type="danger"
-      />
+      <ConfirmDialog state={confirm} busy={busy} onClose={() => setConfirm(null)} onConfirm={() => confirm && confirm.onYes()} />
     </div>
   );
 };

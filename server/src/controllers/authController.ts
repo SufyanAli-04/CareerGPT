@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import User from '../models/User';
 import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import Chat from '../models/Chat';
 import Interview from '../models/Interview';
 import Job from '../models/Job';
@@ -78,6 +79,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       // Only ordinary and guest accounts can be self-registered; Admin is never accepted from the client.
       userRole: userRole === 'Guest' ? 'Guest' : 'User',
       onboardingCompleted: userRole === 'Guest' ? undefined : false,
+      lastLoginAt: new Date(),
     });
 
     res.status(201).json({
@@ -123,22 +125,32 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const ADMIN_EMAIL = 'admin@careergpt.com';
-    const ADMIN_PASSWORD = 'admin@123';
-
-    if (email.toLowerCase() === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
-      let adminUser = await User.findOne({ email: ADMIN_EMAIL });
+    // Admin sign-in: checked against ADMIN_EMAIL + ADMIN_PASSWORD_HASH from the backend environment.
+    // There is no admin password in the code. If either variable is unset, admin sign-in is simply off.
+    if (env.ADMIN_EMAIL && email === env.ADMIN_EMAIL) {
+      const ok = env.ADMIN_PASSWORD_HASH ? await bcrypt.compare(String(password), env.ADMIN_PASSWORD_HASH) : false;
+      if (!ok) {
+        res.status(401).json({ message: 'Invalid email or password' });
+        return;
+      }
+      let adminUser = await User.findOne({ email });
       if (!adminUser) {
         adminUser = await User.create({
-          name: 'System Admin',
-          email: ADMIN_EMAIL,
-          password: ADMIN_PASSWORD,
+          name: 'Admin',
+          email,
+          // Never used to sign in: admin accounts can only sign in through the environment credentials above.
+          password: crypto.randomBytes(32).toString('hex'),
           userRole: 'Admin',
           plan: 'premium',
-          firstName: 'System',
-          lastName: 'Admin'
+          firstName: 'Admin',
+          lastName: '',
         });
+      } else if (adminUser.userRole !== 'Admin') {
+        adminUser.userRole = 'Admin';
+        await adminUser.save();
       }
+      adminUser.lastLoginAt = new Date();
+      await adminUser.save();
 
       res.json({
         success: true,
@@ -169,7 +181,8 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     }
 
     const user = await User.findOne({ email });
-    if (!user || !(await user.matchPassword(password))) {
+    // Admin accounts never sign in with a password stored in the database (see the admin block above).
+    if (!user || user.userRole === 'Admin' || !(await user.matchPassword(password))) {
       res.status(401).json({ message: 'Invalid email or password' });
       return;
     }
@@ -178,6 +191,8 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       res.status(403).json({ message: 'Your account has been suspended. Please contact support.' });
       return;
     }
+
+    await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
 
     res.json({
       success: true,
@@ -327,7 +342,7 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
     if (email && email.length <= 254 && /^\S+@\S+\.\S+$/.test(email)) {
       const user = await User.findOne({ email }).select('+passwordResetRequestedAt');
       // Shared guest/demo accounts and suspended accounts never get reset links.
-      if (user && user.userRole !== 'Guest' && !user.suspended) {
+      if (user && user.userRole !== 'Guest' && user.userRole !== 'Admin' && !user.suspended) {
         const last = user.passwordResetRequestedAt?.getTime() || 0;
         if (Date.now() - last >= RESET_COOLDOWN_MS) {
           const token = crypto.randomBytes(32).toString('hex');

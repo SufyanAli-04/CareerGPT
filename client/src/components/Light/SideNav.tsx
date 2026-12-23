@@ -22,8 +22,9 @@ const ACCOUNT: Item[] = [
   { label: 'Settings', to: '/settings', icon: ICONS.settings },
 ];
 const ADMIN: Item[] = [
+  { label: 'Admin Dashboard', to: '/admin/dashboard', icon: ICONS.dashboard },
   { label: 'Users', to: '/admin/users', icon: ICONS.users },
-  { label: 'Jobs Database', to: '/admin/jobs', icon: ICONS.jobs },
+  { label: 'Jobs', to: '/admin/jobs', icon: ICONS.jobs },
   { label: 'Session Bookings', to: '/admin/bookings', icon: ICONS.calendar },
 ];
 
@@ -45,7 +46,7 @@ const SideNav: React.FC<{ onLogout: () => void; onNavigate?: () => void; open?: 
   return (
     <aside className={`side-nav${drawer ? ' sn-drawer' : ''}${open ? ' open' : ''}`} aria-label="Main navigation">
       <Link to={home} className="sn-brand" aria-label="CareerGPT home"><span className="sn-mark">C</span>CareerGPT</Link>
-      <NavItem label="Dashboard" to={home} icon={ICONS.dashboard} onNavigate={onNavigate} />
+      {!isAdmin && <NavItem label="Dashboard" to={home} icon={ICONS.dashboard} onNavigate={onNavigate} />}
       {isAdmin ? (
         <>
           <div className="sn-label">Admin</div>
@@ -64,7 +65,7 @@ const SideNav: React.FC<{ onLogout: () => void; onNavigate?: () => void; open?: 
         <span className="sn-avatar">
           {user?.avatar ? <img src={user.avatar} alt="" /> : user ? extractInitials(user.name) : '?'}
         </span>
-        <span className="sn-who" title={user?.email}><b>{user?.name || 'Account'}</b><span>{user?.plan ? planLabel(user.plan) : user?.email}</span></span>
+        <span className="sn-who" title={user?.email}><b>{user?.name || 'Account'}</b><span>{isAdmin ? 'Admin account' : user?.plan ? planLabel(user.plan) : user?.email}</span></span>
       </div>
       <button type="button" className="sn-logout" onClick={onLogout}>{ICONS.logout}<span>Log out</span></button>
     </aside>

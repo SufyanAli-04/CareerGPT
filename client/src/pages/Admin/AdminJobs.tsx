@@ -1,444 +1,252 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import { 
-  RiBriefcaseLine, RiSearchLine, RiDeleteBin7Line, RiEdit2Line, 
-  RiAddLine 
-} from 'react-icons/ri';
-import { useAuth } from '../../context/AuthContext';
-import adminService from '../../services/adminService';
-import type { JobListing } from '../../services/adminService';
-import ConfirmModal from '../../components/Common/ConfirmModal';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import adminService, {
+  CURRENCIES, EXPERIENCE_LEVELS, JOB_CATEGORIES, JOB_TYPES, type JobInput, type JobListing,
+} from '../../services/adminService';
+import {
+  AdminHead, AIcon, ConfirmDialog, type ConfirmState, EmptyState, formatDay, initials, Modal, ModalHead, Pager, Pill, TableSkeleton,
+} from '../../components/Light/AdminUI';
+import { StillLoading } from '../../components/Light/PageState';
+import { errorToast, successToast } from '../../utils/toast';
+
+const PAGE_SIZE = 8;
+const STATUS_TONE = { live: 'green', draft: 'amber', expired: 'grey' } as const;
+const STATUS_LABEL = { live: 'Live', draft: 'Draft', expired: 'Expired' } as const;
+
+const emptyForm = (): JobInput => ({
+  title: '', company: '', location: '', category: 'Engineering', skills: '', description: '', jobType: 'Full-time',
+  experienceLevel: 'Entry level', salaryMin: '', salaryMax: '', currency: 'USD', applyUrl: '', deadline: '', status: 'live',
+});
+
+const toForm = (j: JobListing): JobInput => ({
+  title: j.title, company: j.company, location: j.location, category: j.category, skills: (j.skills || []).join(', '),
+  description: j.description, jobType: j.jobType || 'Full-time', experienceLevel: j.experienceLevel || 'Entry level',
+  salaryMin: j.salaryMin ? String(j.salaryMin) : '', salaryMax: j.salaryMax ? String(j.salaryMax) : '',
+  currency: j.currency || 'USD', applyUrl: j.applyUrl || '', deadline: j.deadline ? j.deadline.slice(0, 10) : '',
+  status: j.status === 'draft' ? 'draft' : 'live',
+});
 
 const AdminJobs: React.FC = () => {
-  const { user } = useAuth();
-  const navigate = useNavigate();
-
-  // Guard routing
-  useEffect(() => {
-    if (user && user.userRole !== 'Admin') {
-      toast.error('Access denied: Admin credentials required.');
-      navigate('/dashboard');
-    }
-  }, [user, navigate]);
-
   const [jobs, setJobs] = useState<JobListing[]>([]);
-  const [search, setSearch] = useState('');
+  const [totals, setTotals] = useState<{ all: number; live: number } | null>(null);
+  const [total, setTotal] = useState(0);
+  const [pages, setPages] = useState(1);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [selectedJobForDelete, setSelectedJobForDelete] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  const [tick, setTick] = useState(0);
 
-  // Add/Edit Modal
-  const [showJobModal, setShowJobModal] = useState(false);
-  const [jobFormMode, setJobFormMode] = useState<'add' | 'edit'>('add');
-  const [editingJobId, setEditingJobId] = useState<string | null>(null);
-  const [jobForm, setJobForm] = useState({
-    title: '',
-    company: '',
-    location: '',
-    category: 'Web Development' as 'Web Development' | 'AI / ML' | 'Mobile Development',
-    skills: '',
-    description: '',
-    requirements: '',
-    salary: ''
+  const [search, setSearch] = useState('');
+  const [debounced, setDebounced] = useState('');
+  const [category, setCategory] = useState('');
+  const [status, setStatus] = useState('');
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<JobListing | null>(null);
+  const [form, setForm] = useState<JobInput>(emptyForm());
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const firstLoad = useRef(true);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebounced(search.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError(false);
+    adminService
+      .getJobListings({ search: debounced, category, status, page, limit: PAGE_SIZE })
+      .then((res) => {
+        if (!alive) return;
+        setJobs(res.data.jobs);
+        setTotals(res.data.totals);
+        setTotal(res.data.pagination.total);
+        setPages(res.data.pagination.pages);
+        if (page > res.data.pagination.pages) setPage(res.data.pagination.pages);
+      })
+      .catch(() => { if (alive) setError(true); })
+      .finally(() => { if (alive) { setLoading(false); firstLoad.current = false; } });
+    return () => { alive = false; };
+  }, [debounced, category, status, page, tick]);
+
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  const filtersOn = !!(debounced || category || status);
+  const resetFilters = () => { setSearch(''); setDebounced(''); setCategory(''); setStatus(''); setPage(1); };
+
+  const openForm = (job: JobListing | null) => {
+    setEditing(job);
+    setForm(job ? toForm(job) : emptyForm());
+    setFormError('');
+    setFormOpen(true);
+  };
+  const closeForm = useCallback(() => { if (!saving) setFormOpen(false); }, [saving]);
+  const set = (k: keyof JobInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+    if (!form.title.trim() || !form.company.trim() || !form.location.trim()) return setFormError('Title, company and location are required.');
+    if (!form.skills.trim()) return setFormError('Add at least one skill so Job Matcher can match this job.');
+    if (!form.description.trim()) return setFormError('Add a short description.');
+    if (form.salaryMin && form.salaryMax && Number(form.salaryMin) > Number(form.salaryMax)) return setFormError('Salary minimum cannot be above the maximum.');
+    setSaving(true);
+    try {
+      if (editing) await adminService.editJobListing(editing._id, form);
+      else await adminService.addJobListing(form);
+      successToast(editing ? `“${form.title}” updated.` : form.status === 'live' ? `“${form.title}” published — now visible in Job Matcher.` : `“${form.title}” saved as draft.`);
+      setFormOpen(false);
+      if (!editing) setPage(1);
+      reload();
+    } catch (err: any) {
+      setFormError(err?.response?.data?.message || 'Could not save the job. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = (j: JobListing) => setConfirm({
+    title: 'Delete this job?',
+    text: `“${j.title}” at ${j.company} will be removed from Job Matcher. This cannot be undone.`,
+    yes: 'Delete job', danger: true, icon: 'trash',
+    onYes: async () => {
+      setBusy(true);
+      try {
+        await adminService.deleteJobListing(j._id);
+        successToast('Job deleted.');
+        setConfirm(null);
+        reload();
+      } catch (err: any) {
+        errorToast(err?.response?.data?.message || 'Could not delete the job.');
+      } finally {
+        setBusy(false);
+      }
+    },
   });
 
-  const fetchJobs = async () => {
-    try {
-      setLoading(true);
-      const res = await adminService.getJobListings(search, page, 10);
-      if (res.data?.success) {
-        setJobs(res.data.jobs);
-        setTotalPages(res.data.pagination.pages || 1);
-      }
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to load jobs list.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (user && user.userRole === 'Admin') {
-      fetchJobs();
-    }
-  }, [search, page, user]);
-
-  const handleDeleteJob = async () => {
-    if (!selectedJobForDelete) return;
-    try {
-      const res = await adminService.deleteJobListing(selectedJobForDelete);
-      if (res.data?.success) {
-        toast.success('Job listing deleted successfully.');
-        setSelectedJobForDelete(null);
-        fetchJobs();
-      }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to delete job');
-    }
-  };
-
-  const handleOpenAddJob = () => {
-    setJobFormMode('add');
-    setEditingJobId(null);
-    setJobForm({
-      title: '',
-      company: '',
-      location: '',
-      category: 'Web Development',
-      skills: '',
-      description: '',
-      requirements: '',
-      salary: ''
-    });
-    setShowJobModal(true);
-  };
-
-  const handleOpenEditJob = (job: JobListing) => {
-    setJobFormMode('edit');
-    setEditingJobId(job._id);
-    setJobForm({
-      title: job.title,
-      company: job.company,
-      location: job.location,
-      category: job.category,
-      skills: job.skills.join(', '),
-      description: job.description,
-      requirements: job.requirements.join(', '),
-      salary: job.salary || ''
-    });
-    setShowJobModal(true);
-  };
-
-  const handleSaveJob = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!jobForm.title || !jobForm.company || !jobForm.location || !jobForm.skills || !jobForm.description || !jobForm.requirements) {
-      toast.error('All required fields must be completed.');
-      return;
-    }
-
-    const payload = {
-      ...jobForm,
-      skills: jobForm.skills.split(',').map((s) => s.trim()).filter(Boolean),
-      requirements: jobForm.requirements.split(',').map((r) => r.trim()).filter(Boolean),
-    };
-
-    try {
-      if (jobFormMode === 'add') {
-        const res = await adminService.addJobListing(payload);
-        if (res.data?.success) {
-          toast.success('New job listing added.');
-          setShowJobModal(false);
-          fetchJobs();
-        }
-      } else {
-        if (!editingJobId) return;
-        const res = await adminService.editJobListing(editingJobId, payload);
-        if (res.data?.success) {
-          toast.success('Job listing updated.');
-          setShowJobModal(false);
-          fetchJobs();
-        }
-      }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to save job listing');
-    }
-  };
-
-  if (!user || user.userRole !== 'Admin') {
-    return null;
-  }
+  const showSkeleton = loading && firstLoad.current;
 
   return (
-    <div className="mx-auto w-full pt-4 max-w-7xl">
-      {/* Header */}
-      <div className="mb-8">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <RiBriefcaseLine className="text-purple-400 text-2xl shadow-neon" />
-              <h1 className="text-3xl font-bold text-white bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-fuchsia-300">
-                Jobs Database
-              </h1>
-            </div>
-            <p className="text-sm text-gray-400">Add, edit, or remove internal job listings stored in the platform database.</p>
-          </div>
+    <div>
+      <AdminHead title="Jobs" text="Job listings shown to users in Job Matcher. Drafts stay hidden until you publish them.">
+        {totals && <span className="ad-count-note"><b>{totals.all}</b> total jobs · <b>{totals.live}</b> live</span>}
+        <button type="button" className="btn" onClick={() => openForm(null)}><AIcon name="plus" />Add job</button>
+      </AdminHead>
 
-          <button
-            onClick={handleOpenAddJob}
-            className="flex items-center gap-2 px-4.5 py-2.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:opacity-90 transition-all shadow-[0_0_20px_rgba(168,85,247,0.3)] cursor-pointer"
-          >
-            <RiAddLine size={18} /> Add Job Listing
-          </button>
+      <div className="ad-filters">
+        <div className="ad-search">
+          <AIcon name="search" />
+          <input className="ad-input" type="search" placeholder="Search title or company…" aria-label="Search jobs" value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
+        <select className="ad-input" aria-label="Filter by category" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
+          <option value="">All categories</option>
+          {JOB_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <select className="ad-input" aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
+          <option value="">All statuses</option><option value="live">Live</option><option value="draft">Draft</option><option value="expired">Expired</option>
+        </select>
       </div>
 
-      <div className="space-y-5 animate-fade-in-up">
-        {/* Toolbar */}
-        <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
-          <div className="relative w-full md:w-80">
-            <RiSearchLine className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Search jobs, categories..."
-              className="w-full bg-white/[0.03] border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white outline-none focus:border-purple-500/50 placeholder:text-gray-500"
-            />
-          </div>
-        </div>
-
-        {/* Jobs list table */}
-        <div className="saas-card border border-white/5 bg-[#090812]/40 backdrop-blur-md rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+      <div className="card ad-table-card" aria-busy={loading}>
+        {showSkeleton ? (
+          <><TableSkeleton /><div style={{ padding: '0 16px 14px' }}><StillLoading /></div></>
+        ) : error ? (
+          <EmptyState icon="alert" title="Couldn't load jobs" text="The server didn't answer. Nothing was changed, so try again."
+            action={<button type="button" className="btn" onClick={reload}>Retry</button>} />
+        ) : jobs.length === 0 ? (
+          filtersOn ? (
+            <EmptyState icon="briefcase" title="No jobs match your search" text="Try a different title or company, or clear the filters to see every listing."
+              action={<button type="button" className="btn ghost" onClick={resetFilters}>Clear search and filters</button>} />
+          ) : (
+            <EmptyState icon="briefcase" title="No job listings yet" text="Add your first listing. Live jobs appear in Job Matcher for users straight away; drafts stay hidden."
+              action={<button type="button" className="btn" onClick={() => openForm(null)}><AIcon name="plus" />Add job</button>} />
+          )
+        ) : (
+          <>
+            <table className="ad-tbl" aria-label="Jobs" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
               <thead>
-                <tr className="border-b border-white/5 text-[11px] text-gray-400 uppercase tracking-widest bg-white/[0.01]">
-                  <th className="py-4 px-6">Job Details</th>
-                  <th className="py-4 px-6">Category</th>
-                  <th className="py-4 px-6">Location</th>
-                  <th className="py-4 px-6">Salary</th>
-                  <th className="py-4 px-6">Key Skills Required</th>
-                  <th className="py-4 px-6 text-right">Actions</th>
+                <tr>
+                  <th>Job</th><th>Location</th><th className="ad-col-md">Category</th><th>Salary</th><th className="ad-col-xl">Type</th>
+                  <th>Status</th><th className="ad-col-lg">Posted</th><th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-gray-500 text-sm">
-                      <span className="inline-block w-6 h-6 border-2 border-purple-500 border-t-transparent rounded-full animate-spin mr-2" />
-                      Querying database...
-                    </td>
-                  </tr>
-                ) : jobs.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-gray-500 text-sm">No job listings found in database.</td>
-                  </tr>
-                ) : (
-                  jobs.map((j) => (
-                    <tr key={j._id} className="border-b border-white/5 hover:bg-white/[0.01] transition-all">
-                      <td className="py-4 px-6">
-                        <div className="flex flex-col">
-                          <span className="text-sm font-semibold text-white">{j.title}</span>
-                          <span className="text-xs text-purple-400">{j.company}</span>
+                {jobs.map((j) => {
+                  const st = j.displayStatus ?? 'live';
+                  return (
+                    <tr key={j._id}>
+                      <td className="cell-main">
+                        <div className="ad-cell-user">
+                          <span className="ad-avatar">{initials(j.company)}</span>
+                          <span><b>{j.title}</b><small>{j.company}</small></span>
                         </div>
                       </td>
-
-                      <td className="py-4 px-6 text-sm text-gray-300">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-500/10 border border-purple-500/20 text-purple-300">
-                          {j.category}
-                        </span>
-                      </td>
-
-                      <td className="py-4 px-6 text-sm text-gray-300">
-                        {j.location}
-                      </td>
-
-                      <td className="py-4 px-6 text-sm text-gray-300 font-medium">
-                        {j.salary || 'Not specified'}
-                      </td>
-
-                      <td className="py-4 px-6 max-w-[280px]">
-                        <div className="flex flex-wrap gap-1">
-                          {j.skills.slice(0, 4).map((s, i) => (
-                            <span key={i} className="text-[9px] bg-white/5 border border-white/5 text-gray-400 px-1.5 py-0.5 rounded">
-                              {s}
-                            </span>
-                          ))}
-                          {j.skills.length > 4 && (
-                            <span className="text-[9px] text-gray-500 italic pr-1">+{j.skills.length - 4} more</span>
-                          )}
-                        </div>
-                      </td>
-
-                      <td className="py-4 px-6 text-right">
-                        <div className="flex items-center justify-end gap-2.5">
-                          <button
-                            onClick={() => handleOpenEditJob(j)}
-                            title="Edit Job"
-                            className="p-2 rounded-lg border border-white/10 hover:border-purple-500/40 bg-white/5 hover:bg-purple-500/10 text-gray-400 hover:text-purple-300 transition-all cursor-pointer"
-                          >
-                            <RiEdit2Line size={15} />
-                          </button>
-                          <button
-                            onClick={() => setSelectedJobForDelete(j._id)}
-                            title="Delete Job"
-                            className="p-2 rounded-lg border border-white/10 hover:border-red-500/40 bg-white/5 hover:bg-red-500/10 text-gray-400 hover:text-red-400 transition-all cursor-pointer"
-                          >
-                            <RiDeleteBin7Line size={15} />
-                          </button>
+                      <td data-label="Location" className="ad-muted">{j.location}</td>
+                      <td data-label="Category" className="ad-col-md"><Pill tone="grey">{j.category}</Pill></td>
+                      <td data-label="Salary" className="ad-nowrap">{j.salaryLabel || '—'}</td>
+                      <td data-label="Type" className="ad-nowrap ad-muted ad-col-xl">{j.jobType || '—'}</td>
+                      <td data-label="Status"><Pill tone={STATUS_TONE[st]} dot>{STATUS_LABEL[st]}</Pill></td>
+                      <td data-label="Posted" className="ad-nowrap ad-muted ad-col-lg">{formatDay(j.createdAt)}</td>
+                      <td data-label="Actions">
+                        <div className="ad-row-actions">
+                          <button type="button" className="ad-act" onClick={() => openForm(j)} title={`Edit ${j.title}`}><AIcon name="pencil" size={15} />Edit</button>
+                          <button type="button" className="ad-act danger" onClick={() => remove(j)} title={`Delete ${j.title}`}><AIcon name="trash" size={15} />Delete</button>
                         </div>
                       </td>
                     </tr>
-                  ))
-                )}
+                  );
+                })}
               </tbody>
             </table>
-          </div>
-
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between px-6 py-4 border-t border-white/5 bg-white/[0.01]">
-              <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="px-3.5 py-1.5 rounded-lg border border-white/10 text-xs font-semibold text-gray-300 hover:bg-white/5 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-              >
-                Previous
-              </button>
-              <span className="text-xs text-gray-400 font-medium">Page {page} of {totalPages}</span>
-              <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-                className="px-3.5 py-1.5 rounded-lg border border-white/10 text-xs font-semibold text-gray-300 hover:bg-white/5 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-              >
-                Next
-              </button>
-            </div>
-          )}
-        </div>
+            <Pager page={page} pages={pages} pageSize={PAGE_SIZE} total={total} noun="jobs" onPage={setPage} />
+          </>
+        )}
       </div>
 
-      <ConfirmModal
-        isOpen={selectedJobForDelete !== null}
-        onClose={() => setSelectedJobForDelete(null)}
-        onConfirm={handleDeleteJob}
-        title="Confirm Job Listing Deletion"
-        message="Are you sure you want to delete this job listing from the self-job database?"
-        confirmText="Delete Listing"
-        cancelText="Cancel"
-        type="danger"
-      />
-
-      {/* Add/Edit Job Modal */}
-      {showJobModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-xl rounded-2xl border border-purple-500/30 bg-[#0c0a18]/95 p-6 shadow-[0_10px_50px_rgba(168,85,247,0.3)] backdrop-blur-xl animate-fade-in-up">
-            <h2 className="text-lg font-bold text-white mb-4">
-              {jobFormMode === 'add' ? 'Add Platform Job Listing' : 'Edit Job Listing'}
-            </h2>
-
-            <form onSubmit={handleSaveJob} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-400 mb-1.5">Job Title *</label>
-                  <input
-                    type="text"
-                    required
-                    value={jobForm.title}
-                    onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })}
-                    placeholder="e.g. Senior React Developer"
-                    className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-purple-500/50"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-400 mb-1.5">Company Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={jobForm.company}
-                    onChange={(e) => setJobForm({ ...jobForm, company: e.target.value })}
-                    placeholder="e.g. Google DeepMind"
-                    className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-purple-500/50"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-400 mb-1.5">Location *</label>
-                  <input
-                    type="text"
-                    required
-                    value={jobForm.location}
-                    onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })}
-                    placeholder="e.g. Remote, San Francisco, CA"
-                    className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-purple-500/50"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-400 mb-1.5">Salary Range (Optional)</label>
-                  <input
-                    type="text"
-                    value={jobForm.salary}
-                    onChange={(e) => setJobForm({ ...jobForm, salary: e.target.value })}
-                    placeholder="e.g. $120,000 - $150,000"
-                    className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-purple-500/50"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-400 mb-1.5">Category *</label>
-                <select
-                  value={jobForm.category}
-                  onChange={(e) => setJobForm({ ...jobForm, category: e.target.value as any })}
-                  className="w-full bg-[#110f22] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-purple-500/50"
-                >
-                  <option value="Web Development">Web Development</option>
-                  <option value="AI / ML">AI / ML</option>
-                  <option value="Mobile Development">Mobile Development</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-400 mb-1.5">Required Skills * (comma separated)</label>
-                <input
-                  type="text"
-                  required
-                  value={jobForm.skills}
-                  onChange={(e) => setJobForm({ ...jobForm, skills: e.target.value })}
-                  placeholder="React, TypeScript, CSS, Node.js"
-                  className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-purple-500/50"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-400 mb-1.5">Description *</label>
-                <textarea
-                  required
-                  value={jobForm.description}
-                  onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })}
-                  placeholder="Brief summary of the job responsibilities..."
-                  className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-purple-500/50 h-20 resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-400 mb-1.5">Requirements * (comma separated)</label>
-                <textarea
-                  required
-                  value={jobForm.requirements}
-                  onChange={(e) => setJobForm({ ...jobForm, requirements: e.target.value })}
-                  placeholder="3+ years experience, Bachelor degree in CS"
-                  className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-purple-500/50 h-16 resize-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowJobModal(false)}
-                  className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-400 hover:text-white hover:bg-white/5 transition-all cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:opacity-90 transition-all shadow-[0_0_15px_rgba(168,85,247,0.3)] cursor-pointer"
-                >
-                  Save Job Listing
-                </button>
-              </div>
-            </form>
+      <Modal open={formOpen} onClose={closeForm} labelledBy="ad-job-title" wide>
+        <ModalHead id="ad-job-title" title={editing ? 'Edit job' : 'Add job'} text="Listings appear in Job Matcher once published. Drafts stay hidden from users." onClose={closeForm} />
+        <form onSubmit={submit} noValidate>
+          <div className="ad-modal-body">
+            <div className="ad-form-grid">
+              <div className="ad-field"><label htmlFor="jf-title">Job title</label><input className="ad-input" id="jf-title" value={form.title} onChange={set('title')} placeholder="e.g. Frontend Developer (React)" autoFocus /></div>
+              <div className="ad-field"><label htmlFor="jf-company">Company</label><input className="ad-input" id="jf-company" value={form.company} onChange={set('company')} placeholder="e.g. TechNova Labs" /></div>
+              <div className="ad-field"><label htmlFor="jf-location">Location</label><input className="ad-input" id="jf-location" value={form.location} onChange={set('location')} placeholder="e.g. Remote, or Lahore, Pakistan" /></div>
+              <div className="ad-field"><label htmlFor="jf-category">Category</label>
+                <select className="ad-input" id="jf-category" value={form.category} onChange={set('category')}>{JOB_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></div>
+              <div className="ad-field"><label htmlFor="jf-type">Job type</label>
+                <select className="ad-input" id="jf-type" value={form.jobType} onChange={set('jobType')}>{JOB_TYPES.map((c) => <option key={c}>{c}</option>)}</select></div>
+              <div className="ad-field"><label htmlFor="jf-exp">Experience level</label>
+                <select className="ad-input" id="jf-exp" value={form.experienceLevel} onChange={set('experienceLevel')}>{EXPERIENCE_LEVELS.map((c) => <option key={c}>{c}</option>)}</select></div>
+              <div className="ad-field"><label htmlFor="jf-salmin">Salary minimum</label><input className="ad-input" id="jf-salmin" type="number" min="0" step="1000" value={form.salaryMin} onChange={set('salaryMin')} placeholder="e.g. 90000" /></div>
+              <div className="ad-field"><label htmlFor="jf-salmax">Salary maximum</label><input className="ad-input" id="jf-salmax" type="number" min="0" step="1000" value={form.salaryMax} onChange={set('salaryMax')} placeholder="e.g. 120000" /></div>
+              <div className="ad-field"><label htmlFor="jf-currency">Currency</label>
+                <select className="ad-input" id="jf-currency" value={form.currency} onChange={set('currency')}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></div>
+              <div className="ad-field"><label htmlFor="jf-status">Status</label>
+                <select className="ad-input" id="jf-status" value={form.status} onChange={set('status')}><option value="live">Live</option><option value="draft">Draft</option></select>
+                <span className="hint">Choose Draft to save without showing it to users.</span></div>
+              <div className="ad-field full"><label htmlFor="jf-skills">Skills</label><input className="ad-input" id="jf-skills" value={form.skills} onChange={set('skills')} placeholder="e.g. React, TypeScript, REST APIs" />
+                <span className="hint">Comma separated. Job Matcher uses these to match candidates.</span></div>
+              <div className="ad-field"><label htmlFor="jf-url">Apply URL</label><input className="ad-input" id="jf-url" type="url" value={form.applyUrl} onChange={set('applyUrl')} placeholder="https://company.com/careers/role" /></div>
+              <div className="ad-field"><label htmlFor="jf-deadline">Application deadline</label><input className="ad-input" id="jf-deadline" type="date" value={form.deadline} onChange={set('deadline')} /></div>
+              <div className="ad-field full"><label htmlFor="jf-desc">Description</label>
+                <textarea className="ad-input" id="jf-desc" value={form.description} onChange={set('description')} placeholder="What the role involves, what you are looking for, and how to apply…" /></div>
+            </div>
+            {formError && <p className="ad-form-err" role="alert">{formError}</p>}
           </div>
-        </div>
-      )}
+          <div className="ad-modal-foot">
+            <button type="button" className="btn ghost" onClick={closeForm} disabled={saving}>Cancel</button>
+            <button type="submit" className="btn" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : form.status === 'live' ? 'Publish job' : 'Save draft'}</button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog state={confirm} busy={busy} onClose={() => setConfirm(null)} onConfirm={() => confirm && confirm.onYes()} />
     </div>
   );
 };

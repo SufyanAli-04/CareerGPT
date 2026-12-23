@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import Booking from '../models/Booking';
+import Booking, { ACTIVE_BOOKING_STATUSES, SESSION_TYPES } from '../models/Booking';
 
 // @desc    Create a new booking session
 // @route   POST /api/bookings
@@ -7,6 +7,7 @@ import Booking from '../models/Booking';
 export const createBooking = async (req: Request, res: Response): Promise<void> => {
   try {
     const { name, email, company, businessSize, challenges, date, timeSlot } = req.body;
+    const sessionType = SESSION_TYPES.includes(req.body.sessionType) ? req.body.sessionType : 'Career Guidance';
 
     if (!name || !email || !date || !timeSlot) {
       res.status(400).json({ success: false, message: 'Please fill in Name, Email, Date and Time Slot.' });
@@ -31,7 +32,7 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
     }
 
     // Check if the specific date and timeslot is already booked and active (ongoing)
-    const existingBooking = await Booking.findOne({ date, timeSlot, status: 'ongoing' });
+    const existingBooking = await Booking.findOne({ date, timeSlot, status: { $in: ACTIVE_BOOKING_STATUSES } });
     if (existingBooking) {
       res.status(400).json({ success: false, message: 'This slot is already booked. Please select another slot.' });
       return;
@@ -44,9 +45,10 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
       company,
       businessSize,
       challenges,
+      sessionType,
       date,
       timeSlot,
-      status: 'ongoing'
+      status: 'pending'
     });
 
     res.status(201).json({
@@ -66,7 +68,7 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
 export const getBookedDates = async (req: Request, res: Response): Promise<void> => {
   try {
     // Only return ongoing sessions that are active
-    const bookings = await Booking.find({ status: 'ongoing' }).select('date timeSlot -_id');
+    const bookings = await Booking.find({ status: { $in: ACTIVE_BOOKING_STATUSES } }).select('date timeSlot -_id');
     res.json({
       success: true,
       bookedSlots: bookings

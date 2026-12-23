@@ -11,6 +11,7 @@ export interface IUser extends Document {
   targetRole?: string;
   experienceLevel?: string;
   guestExpiresAt?: Date;
+  lastLoginAt?: Date;
   goals?: string[];
   firstName?: string;
   lastName?: string;
@@ -56,6 +57,7 @@ const UserSchema = new Schema<IUser>(
     experienceLevel: { type: String, default: '' },
     // Set only on throwaway guest accounts; they and their data are removed once this passes.
     guestExpiresAt: { type: Date },
+    lastLoginAt: { type: Date },
     goals: { type: [String], default: [] },
     firstName: { type: String, default: '' },
     lastName: { type: String, default: '' },

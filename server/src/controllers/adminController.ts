@@ -1,4 +1,4 @@
-import { DB_VALUES } from '../config/plans';
+import { DB_VALUES, PLANS, normalizePlan } from '../config/plans';
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
 import User from '../models/User';
@@ -8,8 +8,8 @@ import Chat from '../models/Chat';
 import Interview from '../models/Interview';
 import Roadmap from '../models/Roadmap';
 import Notes from '../models/Notes';
-import JobListing from '../models/JobListing';
-import Booking from '../models/Booking';
+import JobListing, { CURRENCIES, EXPERIENCE_LEVELS, JOB_CATEGORIES, JOB_TYPES } from '../models/JobListing';
+import Booking, { ACTIVE_BOOKING_STATUSES, SESSION_TYPES } from '../models/Booking';
 
 // Helper: Format month name
 const getMonthName = (monthIndex: number): string => {
@@ -17,44 +17,147 @@ const getMonthName = (monthIndex: number): string => {
   return months[monthIndex];
 };
 
+
+const escapeRegex = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const DAY = 24 * 60 * 60 * 1000;
+const NOT_GUEST = { userRole: { $ne: 'Guest' } };
+
+// Money label for a job, e.g. "$90k–$120k / year" or "PKR 250k–350k / month".
+const salaryLabel = (min?: number, max?: number, currency?: string): string => {
+  if (!min && !max) return '';
+  const fmt = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+  const sym: Record<string, string> = { USD: '$', GBP: '£', EUR: '€', PKR: 'PKR ', AED: 'AED ' };
+  const cur = currency || 'USD';
+  const per = ['USD', 'GBP', 'EUR'].includes(cur) ? ' / year' : ' / month';
+  const prefix = sym[cur] ?? `${cur} `;
+  // A currency symbol is repeated on both ends ($90k–$120k); a currency code is not (PKR 250k–350k).
+  const upper = prefix.trim().length === 1 ? prefix : '';
+  if (min && max) return `${prefix}${fmt(min)}–${upper}${fmt(max)}${per}`;
+  return `${prefix}${fmt((min || max) as number)}+${per}`;
+};
+
+const jobDisplayStatus = (job: { status?: string; deadline?: Date }): 'live' | 'draft' | 'expired' => {
+  if (job.status === 'draft') return 'draft';
+  if (job.deadline) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (new Date(job.deadline) < today) return 'expired';
+  }
+  return 'live';
+};
+
 // ─── 1. Admin Dashboard Stats ──────────────────────────────────────────────────
 export const getDashboardStats = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const now = Date.now();
+    const weekMs = 7 * DAY;
+    // Start of the current week (Monday), then 7 earlier weeks.
+    const monday = new Date();
+    monday.setHours(0, 0, 0, 0);
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const firstWeek = new Date(monday.getTime() - 7 * weekMs);
+
     const [
       totalUsers,
       activeUsers,
-      premiumUsers,
+      proUsers,
+      premiumPlanUsers,
       totalResumes,
+      totalJobMatches,
+      totalChats,
       totalInterviews,
       totalRoadmaps,
+      totalNotes,
+      recentSignups,
     ] = await Promise.all([
-      User.countDocuments(),
-      User.countDocuments({ updatedAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }),
-      User.countDocuments({ plan: { $in: [...DB_VALUES.pro, ...DB_VALUES.premium] } }),
+      User.countDocuments(NOT_GUEST),
+      User.countDocuments({ ...NOT_GUEST, lastLoginAt: { $gte: new Date(now - 30 * DAY) } }),
+      User.countDocuments({ userRole: 'User', plan: { $in: DB_VALUES.pro } }),
+      User.countDocuments({ userRole: 'User', plan: { $in: DB_VALUES.premium } }),
       Resume.countDocuments(),
+      Job.countDocuments(),
+      Chat.countDocuments(),
       Interview.countDocuments(),
       Roadmap.countDocuments(),
+      Notes.countDocuments(),
+      User.find({ ...NOT_GUEST, createdAt: { $gte: firstWeek } }).select('createdAt').lean(),
     ]);
 
-    // How many accounts are on each plan (demo plans, no real billing)
-    const proUsers = await User.countDocuments({ plan: { $in: DB_VALUES.pro } });
-    const premiumPlanUsers = await User.countDocuments({ plan: { $in: DB_VALUES.premium } });
+    const weeklySignups = Array.from({ length: 8 }, (_, i) => {
+      const start = new Date(firstWeek.getTime() + i * weekMs);
+      const end = new Date(start.getTime() + weekMs);
+      const count = recentSignups.filter((u: any) => u.createdAt >= start && u.createdAt < end).length;
+      return { label: `${getMonthName(start.getMonth())} ${start.getDate()}`, count };
+    });
 
+    const premiumUsers = proUsers + premiumPlanUsers;
     res.json({
       success: true,
       stats: {
         totalUsers,
         activeUsers,
         premiumUsers,
-        totalResumes,
-        totalInterviews,
-        totalRoadmaps,
         proUsers,
         premiumPlanUsers,
+        // Plan price x accounts on that plan. Stripe stays in test mode, so this is a demo figure, not real money.
+        demoRevenue: proUsers * PLANS.pro.priceMonthly + premiumPlanUsers * PLANS.premium.priceMonthly,
+        totalResumes,
+        totalJobMatches,
+        totalInterviews,
+        totalRoadmaps,
+        weeklySignups,
+        features: [
+          { name: 'Resume Analyzer', count: totalResumes },
+          { name: 'Job Matcher', count: totalJobMatches },
+          { name: 'Career Chatbot', count: totalChats },
+          { name: 'Interview Prep', count: totalInterviews },
+          { name: 'Career Roadmap', count: totalRoadmaps },
+          { name: 'Learning Hub', count: totalNotes },
+        ],
       },
     });
   } catch (error) {
     console.error('Dashboard Stats Error:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
+// ─── Recent activity (dashboard list and notification bell) ───────────────────
+export const getActivity = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const [users, resumes, bookings, upgraded, jobs] = await Promise.all([
+      User.find(NOT_GUEST).sort({ createdAt: -1 }).limit(8).select('name plan createdAt userRole').lean(),
+      Resume.find().sort({ createdAt: -1 }).limit(8).select('atsScore createdAt user').populate('user', 'name userRole').lean(),
+      Booking.find().sort({ createdAt: -1 }).limit(8).select('name sessionType createdAt').lean(),
+      User.find({ userRole: 'User', plan: { $in: [...DB_VALUES.pro, ...DB_VALUES.premium] }, planStartedAt: { $exists: true } })
+        .sort({ planStartedAt: -1 })
+        .limit(6)
+        .select('name plan planStartedAt')
+        .lean(),
+      JobListing.find({ status: { $ne: 'draft' } }).sort({ createdAt: -1 }).limit(4).select('title createdAt').lean(),
+    ]);
+
+    type Ev = { type: 'signup' | 'resume' | 'booking' | 'upgrade' | 'job'; name: string; text: string; at: Date };
+    const events: Ev[] = [];
+    users.filter((u: any) => u.userRole !== 'Admin').forEach((u: any) =>
+      events.push({ type: 'signup', name: u.name, text: `created an account and chose the ${PLANS[normalizePlan(u.plan)].name} plan`, at: u.createdAt })
+    );
+    resumes.forEach((r: any) => {
+      if (!r.user || r.user.userRole === 'Guest') return;
+      events.push({ type: 'resume', name: r.user.name, text: `ran a resume analysis (ATS score ${r.atsScore ?? 0})`, at: r.createdAt });
+    });
+    bookings.forEach((b: any) =>
+      events.push({ type: 'booking', name: b.name, text: `requested a ${b.sessionType || 'Career Guidance'} session`, at: b.createdAt })
+    );
+    upgraded.forEach((u: any) =>
+      events.push({ type: 'upgrade', name: u.name, text: `upgraded to ${PLANS[normalizePlan(u.plan)].name} (demo checkout, test mode)`, at: u.planStartedAt })
+    );
+    jobs.forEach((j: any) => events.push({ type: 'job', name: 'Admin', text: `published the job “${j.title}”`, at: j.createdAt }));
+
+    events.sort((x, y) => +new Date(y.at) - +new Date(x.at));
+    res.json({ success: true, events: events.slice(0, 12) });
+  } catch (error) {
+    console.error('Activity Error:', error);
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
@@ -143,53 +246,39 @@ export const getFeatureUsage = async (req: AuthRequest, res: Response): Promise<
 // ─── 4. Users Management ──────────────────────────────────────────────────────
 export const getUsers = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { search = '', page = '1', limit = '10' } = req.query as { search?: string; page?: string; limit?: string };
-    const pageNum = parseInt(page);
-    const limitNum = parseInt(limit);
-    const skip = (pageNum - 1) * limitNum;
+    const { search = '', page = '1', limit = '8', role = '', status = '', plan = '', sort = 'newest' } = req.query as Record<string, string>;
+    const pageNum = Math.max(1, parseInt(page) || 1);
+    const limitNum = Math.min(50, Math.max(1, parseInt(limit) || 8));
 
     const query: any = {};
     if (search.trim()) {
-      query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-      ];
+      const rx = escapeRegex(search.trim());
+      query.$or = [{ name: { $regex: rx, $options: 'i' } }, { email: { $regex: rx, $options: 'i' } }];
     }
+    if (['Admin', 'User', 'Guest'].includes(role)) query.userRole = role;
+    if (status === 'active') query.suspended = { $ne: true };
+    if (status === 'suspended') query.suspended = true;
+    if (['free', 'pro', 'premium'].includes(plan)) query.plan = { $in: DB_VALUES[plan as 'free' | 'pro' | 'premium'] };
 
-    const totalUsers = await User.countDocuments(query);
-    const users = await User.find(query)
-      .select('-password')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limitNum);
+    const order: any = sort === 'oldest' ? { createdAt: 1 } : sort === 'name' ? { name: 1 } : { createdAt: -1 };
 
-    // Enhance each user object with their exact activity counts
-    const enhancedUsers = await Promise.all(
-      users.map(async (u) => {
-        const [resumesCount, interviewsCount, roadmapsCount] = await Promise.all([
-          Resume.countDocuments({ user: u._id }),
-          Interview.countDocuments({ user: u._id }),
-          Roadmap.countDocuments({ user: u._id }),
-        ]);
-        return {
-          ...u.toObject(),
-          activity: {
-            resumes: resumesCount,
-            interviews: interviewsCount,
-            roadmaps: roadmapsCount,
-          },
-        };
-      })
-    );
+    const [total, overall, users] = await Promise.all([
+      User.countDocuments(query),
+      User.countDocuments(NOT_GUEST),
+      User.find(query)
+        .select('name email avatar userRole plan suspended createdAt')
+        .sort(order)
+        .collation({ locale: 'en', strength: 2 })
+        .skip((pageNum - 1) * limitNum)
+        .limit(limitNum)
+        .lean(),
+    ]);
 
     res.json({
       success: true,
-      users: enhancedUsers,
-      pagination: {
-        total: totalUsers,
-        page: pageNum,
-        pages: Math.ceil(totalUsers / limitNum),
-      },
+      users: users.map((u: any) => ({ ...u, plan: normalizePlan(u.plan), suspended: !!u.suspended })),
+      overall,
+      pagination: { total, page: pageNum, pages: Math.max(1, Math.ceil(total / limitNum)) },
     });
   } catch (error) {
     console.error('Get Users Error:', error);
@@ -259,34 +348,35 @@ export const deleteUser = async (req: AuthRequest, res: Response): Promise<void>
 // ─── 5. Job Listings Management (CRUD Self-Job DB) ─────────────────────────────
 export const getJobListings = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { search = '', page = '1', limit = '10' } = req.query as { search?: string; page?: string; limit?: string };
-    const pageNum = parseInt(page);
-    const limitNum = parseInt(limit);
-    const skip = (pageNum - 1) * limitNum;
+    const { search = '', page = '1', limit = '8', category = '', status = '' } = req.query as Record<string, string>;
+    const pageNum = Math.max(1, parseInt(page) || 1);
+    const limitNum = Math.min(50, Math.max(1, parseInt(limit) || 8));
 
-    const query: any = {};
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const and: any[] = [];
     if (search.trim()) {
-      query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { company: { $regex: search, $options: 'i' } },
-        { category: { $regex: search, $options: 'i' } },
-      ];
+      const rx = escapeRegex(search.trim());
+      and.push({ $or: [{ title: { $regex: rx, $options: 'i' } }, { company: { $regex: rx, $options: 'i' } }] });
     }
+    if (category) and.push({ category });
+    if (status === 'draft') and.push({ status: 'draft' });
+    if (status === 'live') and.push({ status: { $ne: 'draft' } }, { $or: [{ deadline: { $exists: false } }, { deadline: null }, { deadline: { $gte: startOfToday } }] });
+    if (status === 'expired') and.push({ status: { $ne: 'draft' } }, { deadline: { $lt: startOfToday } });
+    const query = and.length ? { $and: and } : {};
 
-    const totalJobs = await JobListing.countDocuments(query);
-    const jobs = await JobListing.find(query)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limitNum);
+    const [total, all, liveCount, jobs] = await Promise.all([
+      JobListing.countDocuments(query),
+      JobListing.countDocuments(),
+      JobListing.countDocuments({ status: { $ne: 'draft' }, $or: [{ deadline: { $exists: false } }, { deadline: null }, { deadline: { $gte: startOfToday } }] }),
+      JobListing.find(query).sort({ createdAt: -1 }).skip((pageNum - 1) * limitNum).limit(limitNum).lean(),
+    ]);
 
     res.json({
       success: true,
-      jobs,
-      pagination: {
-        total: totalJobs,
-        page: pageNum,
-        pages: Math.ceil(totalJobs / limitNum),
-      },
+      jobs: jobs.map((j: any) => ({ ...j, displayStatus: jobDisplayStatus(j), salaryLabel: j.salary || salaryLabel(j.salaryMin, j.salaryMax, j.currency) })),
+      totals: { all, live: liveCount },
+      pagination: { total, page: pageNum, pages: Math.max(1, Math.ceil(total / limitNum)) },
     });
   } catch (error) {
     console.error('Get Job Listings Error:', error);
@@ -294,26 +384,82 @@ export const getJobListings = async (req: AuthRequest, res: Response): Promise<v
   }
 };
 
+const toList = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : String(v ?? '').split(',')).map((x) => String(x).trim()).filter(Boolean);
+
+/** Validate and normalise the job form. Returns an error message, or the clean fields. */
+const readJobBody = (body: any, partial: boolean): { error: string } | { data: Record<string, any> } => {
+  const data: Record<string, any> = {};
+  const text = (k: string, label: string, required: boolean) => {
+    if (body[k] === undefined && partial) return null;
+    const v = String(body[k] ?? '').trim();
+    if (!v && required) return `${label} is required.`;
+    if (v || !partial) data[k] = v;
+    return null;
+  };
+  for (const [k, label] of [['title', 'Job title'], ['company', 'Company'], ['location', 'Location'], ['description', 'Description']] as const) {
+    const err = text(k, label, true);
+    if (err) return { error: err };
+  }
+  if (body.category !== undefined || !partial) {
+    if (!(JOB_CATEGORIES as readonly string[]).includes(body.category)) return { error: 'Choose a valid category.' };
+    data.category = body.category;
+  }
+  if (body.skills !== undefined || !partial) {
+    const skills = toList(body.skills);
+    if (!skills.length) return { error: 'Add at least one skill (comma separated) so Job Matcher can match this job.' };
+    data.skills = skills;
+  }
+  if (body.requirements !== undefined) data.requirements = toList(body.requirements);
+  if (body.jobType !== undefined && body.jobType !== '') {
+    if (!(JOB_TYPES as readonly string[]).includes(body.jobType)) return { error: 'Choose a valid job type.' };
+    data.jobType = body.jobType;
+  }
+  if (body.experienceLevel !== undefined && body.experienceLevel !== '') {
+    if (!(EXPERIENCE_LEVELS as readonly string[]).includes(body.experienceLevel)) return { error: 'Choose a valid experience level.' };
+    data.experienceLevel = body.experienceLevel;
+  }
+  if (body.currency !== undefined && body.currency !== '') {
+    if (!(CURRENCIES as readonly string[]).includes(body.currency)) return { error: 'Choose a valid currency.' };
+    data.currency = body.currency;
+  }
+  for (const k of ['salaryMin', 'salaryMax'] as const) {
+    if (body[k] === undefined) continue;
+    const n = body[k] === '' || body[k] === null ? undefined : Number(body[k]);
+    if (n !== undefined && (!Number.isFinite(n) || n < 0)) return { error: 'Salary must be a positive number.' };
+    data[k] = n;
+  }
+  if (data.salaryMin && data.salaryMax && data.salaryMin > data.salaryMax) return { error: 'Salary minimum cannot be above the maximum.' };
+  if (body.applyUrl !== undefined) {
+    const url = String(body.applyUrl).trim();
+    if (url && !/^https?:\/\/\S+$/i.test(url)) return { error: 'Apply URL must start with http:// or https://' };
+    data.applyUrl = url;
+  }
+  if (body.deadline !== undefined) {
+    if (!body.deadline) data.deadline = undefined;
+    else {
+      const d = new Date(body.deadline);
+      if (Number.isNaN(d.getTime())) return { error: 'Enter a valid application deadline.' };
+      data.deadline = d;
+    }
+  }
+  if (body.status !== undefined) {
+    if (!['live', 'draft'].includes(body.status)) return { error: 'Status must be live or draft.' };
+    data.status = body.status;
+  }
+  return { data };
+};
+
 export const addJobListing = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { title, company, location, category, skills, description, requirements, salary } = req.body;
-
-    if (!title || !company || !location || !category || !skills || !description || !requirements) {
-      res.status(400).json({ success: false, message: 'Please fill all required fields' });
+    const parsed = readJobBody(req.body, false);
+    if ('error' in parsed) {
+      res.status(400).json({ success: false, message: parsed.error });
       return;
     }
-
-    const job = await JobListing.create({
-      title,
-      company,
-      location,
-      category,
-      skills: Array.isArray(skills) ? skills : skills.split(',').map((s: string) => s.trim()),
-      description,
-      requirements: Array.isArray(requirements) ? requirements : requirements.split(',').map((r: string) => r.trim()),
-      salary,
-    });
-
+    const d = parsed.data;
+    d.salary = salaryLabel(d.salaryMin, d.salaryMax, d.currency) || (typeof req.body.salary === 'string' ? req.body.salary.trim() : '');
+    const job = await JobListing.create(d);
     res.status(201).json({ success: true, job });
   } catch (error) {
     console.error('Add Job Listing Error:', error);
@@ -328,22 +474,15 @@ export const editJobListing = async (req: AuthRequest, res: Response): Promise<v
       res.status(404).json({ success: false, message: 'Job listing not found' });
       return;
     }
-
-    const { title, company, location, category, skills, description, requirements, salary } = req.body;
-
-    if (title !== undefined) job.title = title;
-    if (company !== undefined) job.company = company;
-    if (location !== undefined) job.location = location;
-    if (category !== undefined) job.category = category;
-    if (skills !== undefined) {
-      job.skills = Array.isArray(skills) ? skills : skills.split(',').map((s: string) => s.trim());
+    const parsed = readJobBody(req.body, true);
+    if ('error' in parsed) {
+      res.status(400).json({ success: false, message: parsed.error });
+      return;
     }
-    if (description !== undefined) job.description = description;
-    if (requirements !== undefined) {
-      job.requirements = Array.isArray(requirements) ? requirements : requirements.split(',').map((r: string) => r.trim());
+    Object.assign(job, parsed.data);
+    if (['salaryMin', 'salaryMax', 'currency'].some((k) => k in parsed.data)) {
+      job.salary = salaryLabel(job.salaryMin, job.salaryMax, job.currency);
     }
-    if (salary !== undefined) job.salary = salary;
-
     const updatedJob = await job.save();
     res.json({ success: true, job: updatedJob });
   } catch (error) {
@@ -366,25 +505,10 @@ export const deleteJobListing = async (req: AuthRequest, res: Response): Promise
   }
 };
 
-
 // ─── 7. Session Bookings Management ──────────────────────────────────────────
 export const getAdminBookings = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { status = 'all', search = '' } = req.query as { status?: string; search?: string };
-
-    const query: any = {};
-    if (status !== 'all') {
-      query.status = status;
-    }
-    if (search.trim()) {
-      query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { company: { $regex: search, $options: 'i' } }
-      ];
-    }
-
-    const bookings = await Booking.find(query).sort({ date: 1, timeSlot: 1 });
+    const bookings = await Booking.find().sort({ date: 1, timeSlot: 1 }).limit(500).lean();
     res.json({ success: true, bookings });
   } catch (error: any) {
     console.error('Get Admin Bookings Error:', error);
@@ -392,21 +516,29 @@ export const getAdminBookings = async (req: AuthRequest, res: Response): Promise
   }
 };
 
-export const cancelBooking = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const booking = await Booking.findById(req.params.id);
-    if (!booking) {
-      res.status(404).json({ success: false, message: 'Booking session not found' });
-      return;
+const changeBookingStatus =
+  (from: string[], to: 'upcoming' | 'completed' | 'cancelled', done: string) =>
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      const booking = await Booking.findById(req.params.id);
+      if (!booking) {
+        res.status(404).json({ success: false, message: 'Booking session not found' });
+        return;
+      }
+      if (!from.includes(booking.status)) {
+        res.status(400).json({ success: false, message: `This session is already ${booking.status}.` });
+        return;
+      }
+      booking.status = to;
+      await booking.save();
+      res.json({ success: true, message: done, booking });
+    } catch (error: any) {
+      console.error('Booking status error:', error);
+      res.status(500).json({ success: false, message: 'Server error updating the booking' });
     }
+  };
 
-    booking.status = 'cancelled';
-    await booking.save();
-
-    res.json({ success: true, message: 'Booking session has been cancelled successfully', booking });
-  } catch (error: any) {
-    console.error('Cancel Booking Error:', error);
-    res.status(500).json({ success: false, message: 'Server error cancelling booking' });
-  }
-};
-
+export const approveBooking = changeBookingStatus(['pending'], 'upcoming', 'Session approved');
+export const completeBooking = changeBookingStatus(['upcoming', 'ongoing'], 'completed', 'Session marked as completed');
+export const cancelBooking = changeBookingStatus([...ACTIVE_BOOKING_STATUSES], 'cancelled', 'Booking session has been cancelled successfully');
+export { SESSION_TYPES };

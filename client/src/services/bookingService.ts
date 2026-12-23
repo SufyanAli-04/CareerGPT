@@ -4,6 +4,7 @@ export interface BookingInput {
   name: string;
   email: string;
   company?: string;
+  sessionType?: string;
   businessSize?: string;
   challenges?: string;
   date: string;

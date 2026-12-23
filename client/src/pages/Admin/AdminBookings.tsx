@@ -1,280 +1,180 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  RiCalendarEventLine, RiSearchLine, RiCloseCircleLine, 
-  RiCheckDoubleLine, RiTimeLine 
-} from 'react-icons/ri';
-import adminService from '../../services/adminService';
-import { successToast, errorToast } from '../../utils/toast';
+import React, { useCallback, useEffect, useState } from 'react';
+import adminService, { type AdminBooking } from '../../services/adminService';
+import { AdminHead, AIcon, ConfirmDialog, type ConfirmState, EmptyState, initials, Pill, TableSkeleton } from '../../components/Light/AdminUI';
+import { StillLoading } from '../../components/Light/PageState';
+import { errorToast, successToast } from '../../utils/toast';
 
-interface Booking {
-  _id: string;
-  name: string;
-  email: string;
-  company?: string;
-  businessSize?: string;
-  challenges?: string;
-  date: string; // "YYYY-MM-DD"
-  timeSlot: string;
-  status: 'ongoing' | 'completed' | 'cancelled';
-  createdAt: string;
-}
+type Shown = 'Pending' | 'Upcoming' | 'Ongoing' | 'Completed' | 'Cancelled';
+const FILTERS: Array<'All' | Shown> = ['All', 'Pending', 'Upcoming', 'Ongoing', 'Completed', 'Cancelled'];
+const TONE: Record<Shown, 'amber' | 'teal' | 'green' | 'red'> = { Pending: 'amber', Upcoming: 'teal', Ongoing: 'teal', Completed: 'green', Cancelled: 'red' };
+
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** What the admin sees. Approved sessions are Upcoming, become Ongoing on the day, and count as Completed once the day has passed. */
+const shownStatus = (b: AdminBooking): Shown => {
+  if (b.status === 'cancelled') return 'Cancelled';
+  if (b.status === 'completed') return 'Completed';
+  if (b.status === 'pending') return 'Pending';
+  const t = todayStr();
+  if (b.date < t) return 'Completed';
+  return b.date === t ? 'Ongoing' : 'Upcoming';
+};
+
+const dayLabel = (b: AdminBooking) => {
+  const [y, m, d] = b.date.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+};
+const whenLabel = (b: AdminBooking) => `${dayLabel(b)}, ${b.timeSlot} PKT`;
+
+const ORDER: Record<Shown, number> = { Pending: 0, Ongoing: 1, Upcoming: 2, Completed: 3, Cancelled: 4 };
 
 const AdminBookings: React.FC = () => {
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [bookings, setBookings] = useState<AdminBooking[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'all' | 'ongoing' | 'completed' | 'cancelled'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
-
-  const fetchBookings = async () => {
-    try {
-      setLoading(true);
-      const res = await adminService.getAdminBookings();
-      if (res.data?.success) {
-        setBookings(res.data.bookings || []);
-      }
-    } catch (err) {
-      console.error('Fetch Bookings Error:', err);
-      errorToast('Failed to load bookings.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [error, setError] = useState(false);
+  const [tick, setTick] = useState(0);
+  const [filter, setFilter] = useState<'All' | Shown>('All');
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchBookings();
-  }, []);
+    let alive = true;
+    setLoading(true);
+    setError(false);
+    adminService
+      .getAdminBookings()
+      .then((res) => { if (alive) setBookings(res.data.bookings ?? []); })
+      .catch(() => { if (alive) setError(true); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [tick]);
 
-  const handleCancelBooking = (id: string) => {
-    setCancellingId(id);
-  };
+  const reload = useCallback(() => setTick((t) => t + 1), []);
 
-  const confirmCancelBooking = async () => {
-    if (!cancellingId) return;
+  const act = async (b: AdminBooking, fn: () => Promise<unknown>, ok: string) => {
+    setWorking(b._id);
     try {
-      const res = await adminService.cancelBooking(cancellingId);
-      if (res.data?.success) {
-        successToast(res.data.message || 'Session cancelled successfully.');
-        // Update local state
-        setBookings(prev => 
-          prev.map(b => b._id === cancellingId ? { ...b, status: 'cancelled' } : b)
-        );
-      }
+      await fn();
+      successToast(ok);
+      reload();
     } catch (err: any) {
-      const msg = err.response?.data?.message || 'Failed to cancel session.';
-      errorToast(msg);
+      errorToast(err?.response?.data?.message || 'That did not work. Please try again.');
     } finally {
-      setCancellingId(null);
+      setWorking(null);
     }
   };
 
-  // Helper to determine active status including date checking
-  const getBookingEffectiveStatus = (b: Booking): 'ongoing' | 'completed' | 'cancelled' => {
-    if (b.status === 'cancelled') return 'cancelled';
-    if (b.status === 'completed') return 'completed';
-    
-    // If ongoing, check date
-    const todayStr = new Date().toISOString().split('T')[0];
-    if (b.date < todayStr) {
-      return 'completed'; // booking date has passed, so it is completed
-    }
-    return 'ongoing';
-  };
-
-  // Filter bookings based on activeTab and searchQuery
-  const filteredBookings = bookings.filter(b => {
-    const effStatus = getBookingEffectiveStatus(b);
-    
-    // Tab Filter
-    if (activeTab !== 'all' && effStatus !== activeTab) {
-      return false;
-    }
-
-    // Search query filter
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      const nameMatch = b.name.toLowerCase().includes(query);
-      const emailMatch = b.email.toLowerCase().includes(query);
-      const companyMatch = b.company?.toLowerCase().includes(query) || false;
-      return nameMatch || emailMatch || companyMatch;
-    }
-
-    return true;
+  const cancel = (b: AdminBooking) => setConfirm({
+    title: 'Cancel this session?',
+    text: `The ${b.sessionType || 'Career Guidance'} session with ${b.name} (${whenLabel(b)}) will be cancelled and the time slot becomes free again.`,
+    yes: 'Cancel session', danger: true, icon: 'calendar',
+    onYes: async () => {
+      setBusy(true);
+      try {
+        await adminService.cancelBooking(b._id);
+        successToast(`Session with ${b.name} cancelled.`);
+        setConfirm(null);
+        reload();
+      } catch (err: any) {
+        errorToast(err?.response?.data?.message || 'Could not cancel the session.');
+      } finally {
+        setBusy(false);
+      }
+    },
   });
 
+  const counts: Record<string, number> = { All: bookings.length };
+  FILTERS.slice(1).forEach((f) => { counts[f] = bookings.filter((b) => shownStatus(b) === f).length; });
+  const list = bookings
+    .filter((b) => filter === 'All' || shownStatus(b) === filter)
+    .sort((a, b) => ORDER[shownStatus(a)] - ORDER[shownStatus(b)] || (a.date + a.timeSlot).localeCompare(b.date + b.timeSlot));
+
   return (
-    <div className="mx-auto w-full pt-4 max-w-full">
-      {/* Title Header */}
-      <div className="mb-8">
-        <div className="flex items-center gap-2 mb-1">
-          <RiCalendarEventLine className="text-purple-400 text-2xl shadow-neon" />
-          <h1 className="text-3xl font-bold text-white bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-fuchsia-300">
-            Session Bookings
-          </h1>
-        </div>
-        <p className="text-sm text-gray-400">View and manage scheduled career strategy sessions submitted by users.</p>
-      </div>
+    <div>
+      <AdminHead title="Session Bookings" text="Career sessions users have requested. Approve pending requests, then mark sessions complete once they happen." />
 
-      {/* Tabs and Search Controls */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-        {/* Four tabs */}
-        <div className="flex items-center gap-1.5 p-1 bg-white/5 border border-white/10 rounded-xl max-w-fit">
-          {(['all', 'ongoing', 'completed', 'cancelled'] as const).map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 text-xs font-bold rounded-lg transition-all capitalize cursor-pointer ${
-                activeTab === tab
-                  ? 'bg-purple-600 text-white shadow-neon border border-purple-400'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
-        </div>
+      {loading && bookings.length === 0 && !error && (
+        <div className="card ad-table-card"><TableSkeleton /><div style={{ padding: '0 16px 14px' }}><StillLoading /></div></div>
+      )}
+      {error && bookings.length === 0 && (
+        <div className="card ad-table-card"><EmptyState icon="alert" title="Couldn't load bookings" text="The server didn't answer. Nothing was changed, so try again." action={<button type="button" className="btn" onClick={reload}>Retry</button>} /></div>
+      )}
 
-        {/* Search Input */}
-        <div className="relative max-w-sm w-full">
-          <RiSearchLine className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Search by name, email, company..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-10 pl-10 pr-4 rounded-xl border border-white/10 bg-[#090812]/50 text-xs text-slate-100 placeholder:text-gray-400 focus:border-purple-500 focus:outline-none"
-          />
-        </div>
-      </div>
-
-      {/* Table List Card */}
-      <div className="saas-card border border-white/5 bg-[#090812]/40 rounded-2xl overflow-hidden shadow-2xl">
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-3">
-            <span className="w-10 h-10 border-4 border-purple-500 border-t-transparent rounded-full animate-spin" />
-            <p className="text-gray-400 text-sm">Loading bookings telemetry...</p>
-          </div>
-        ) : filteredBookings.length === 0 ? (
-          <div className="text-center py-16 text-gray-400 text-sm">
-            No booking sessions found matching criteria.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-white/5 text-[10px] uppercase tracking-wider text-gray-400 font-semibold bg-white/5">
-                  <th className="py-4 px-6">Client Info</th>
-                  <th className="py-4 px-6">Experience / Company</th>
-                  <th className="py-4 px-6">Challenges / Goals</th>
-                  <th className="py-4 px-6">Session Date & Time</th>
-                  <th className="py-4 px-6">Status</th>
-                  <th className="py-4 px-6 text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 text-xs text-gray-300">
-                {filteredBookings.map((b) => {
-                  const effStatus = getBookingEffectiveStatus(b);
-                  return (
-                    <tr key={b._id} className="hover:bg-white/5 transition-colors">
-                      {/* Client Info */}
-                      <td className="py-4 px-6">
-                        <div className="font-semibold text-white text-sm">{b.name}</div>
-                        <div className="text-[11px] text-gray-400 mt-0.5">{b.email}</div>
-                      </td>
-
-                      {/* Company Info */}
-                      <td className="py-4 px-6">
-                        {b.company ? (
-                          <>
-                            <div className="font-medium text-white">{b.company}</div>
-                            <div className="text-[10px] text-purple-300 mt-0.5">{b.businessSize || 'N/A'}</div>
-                          </>
-                        ) : b.businessSize ? (
-                          <div className="font-medium text-white">{b.businessSize}</div>
-                        ) : (
-                          <span className="text-gray-500 italic">Individual</span>
-                        )}
-                      </td>
-
-                      {/* Challenges */}
-                      <td className="py-4 px-6 max-w-xs">
-                        <div className="line-clamp-2 text-gray-300" title={b.challenges}>
-                          {b.challenges || <span className="text-gray-500 italic">None provided</span>}
-                        </div>
-                      </td>
-
-                      {/* Date & Time */}
-                      <td className="py-4 px-6">
-                        <div className="font-semibold text-white">{b.date}</div>
-                        <div className="text-[11px] text-purple-300 font-semibold mt-0.5">{b.timeSlot}</div>
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-4 px-6">
-                        {effStatus === 'completed' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-green-500/20 bg-green-500/10 text-green-400 font-semibold text-[10px] uppercase">
-                            <RiCheckDoubleLine /> Completed
-                          </span>
-                        )}
-                        {effStatus === 'ongoing' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-blue-500/20 bg-blue-500/10 text-blue-400 font-semibold text-[10px] uppercase">
-                            <RiTimeLine /> Ongoing
-                          </span>
-                        )}
-                        {effStatus === 'cancelled' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-rose-500/20 bg-rose-500/10 text-rose-400 font-semibold text-[10px] uppercase">
-                            <RiCloseCircleLine /> Cancelled
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Actions */}
-                      <td className="py-4 px-6 text-center">
-                        {effStatus === 'ongoing' ? (
-                          <button
-                            onClick={() => handleCancelBooking(b._id)}
-                            className="px-3 py-1.5 rounded-lg border border-red-500/20 bg-red-500/10 text-red-400 hover:bg-red-500/25 transition-all text-[11px] font-bold cursor-pointer"
-                          >
-                            Cancel Session
-                          </button>
-                        ) : (
-                          <span className="text-gray-500 text-[11px] italic">No actions available</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Custom Confirmation Modal */}
-      {cancellingId && (
-        <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#020205]/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#0c0a18] p-6 shadow-2xl">
-            <h3 className="text-base font-bold text-white mb-2">Cancel Strategy Session?</h3>
-            <p className="text-xs text-gray-400 mb-6 leading-relaxed">
-              Are you sure you want to cancel this career strategy session? This action will mark the status as cancelled and cannot be undone.
-            </p>
-            <div className="flex items-center justify-end gap-3">
-              <button
-                onClick={() => setCancellingId(null)}
-                className="px-4 py-2 rounded-lg border border-white/10 text-xs font-semibold text-gray-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-              >
-                No, Keep
-              </button>
-              <button
-                onClick={confirmCancelBooking}
-                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition-all shadow-lg shadow-red-600/20 cursor-pointer"
-              >
-                Yes, Cancel
-              </button>
-            </div>
-          </div>
+      {!loading && !error && bookings.length === 0 && (
+        <div className="card">
+          <EmptyState icon="calendar" title="No session bookings yet"
+            text="When a user requests a career session from the site, it will appear here for you to approve. Nothing needs your attention right now." />
         </div>
       )}
+
+      {bookings.length > 0 && (
+        <>
+          <div className="ad-pill-row" role="group" aria-label="Filter bookings by status">
+            {FILTERS.map((f) => (
+              <button key={f} type="button" className="ad-fpill" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                {f}<span className="cnt">{counts[f]}</span>
+              </button>
+            ))}
+          </div>
+          <div className="card ad-table-card" aria-busy={loading}>
+            {list.length === 0 ? (
+              <EmptyState icon="calendar" title="No bookings with this status" text="Nothing here right now. Switch to another filter to see the rest of your bookings."
+                action={<button type="button" className="btn ghost" onClick={() => setFilter('All')}>Show all bookings</button>} />
+            ) : (
+              <table className="ad-tbl" aria-label="Session bookings">
+                <thead><tr><th>User</th><th>Session type</th><th>Date and time</th><th>Status</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
+                <tbody>
+                  {list.map((b) => {
+                    const st = shownStatus(b);
+                    const isBusy = working === b._id;
+                    return (
+                      <tr key={b._id}>
+                        <td className="cell-main">
+                          <div className="ad-cell-user">
+                            <span className="ad-avatar">{initials(b.name)}</span>
+                            <span><b>{b.name}</b><small>{b.email}</small></span>
+                          </div>
+                        </td>
+                        <td data-label="Session type">
+                          <span>{b.sessionType || 'Career Guidance'}</span>
+                          {(b.businessSize || b.challenges) && (
+                            <div className="ad-note" title={b.challenges || ''}>{[b.businessSize, b.challenges?.split('\n')[0]].filter(Boolean).join(' · ').slice(0, 80)}</div>
+                          )}
+                        </td>
+                        <td data-label="Date and time" className="ad-muted"><span className="ad-nowrap">{dayLabel(b)}</span><span className="ad-when-time">{b.timeSlot} PKT</span></td>
+                        <td data-label="Status"><Pill tone={TONE[st]} dot>{st}</Pill></td>
+                        <td data-label="Actions">
+                          <div className="ad-row-actions">
+                            {b.status === 'pending' && (
+                              <>
+                                <button type="button" className="ad-act teal" disabled={isBusy} onClick={() => act(b, () => adminService.approveBooking(b._id), `Session with ${b.name} approved.`)} title="Approve this session request"><AIcon name="check" size={15} />Approve</button>
+                                <button type="button" className="ad-act danger" disabled={isBusy} onClick={() => cancel(b)} title="Cancel this session"><AIcon name="x" size={15} />Cancel</button>
+                              </>
+                            )}
+                            {(b.status === 'upcoming' || b.status === 'ongoing') && st !== 'Completed' && (
+                              <>
+                                <button type="button" className="ad-act teal" disabled={isBusy} onClick={() => act(b, () => adminService.completeBooking(b._id), `Session with ${b.name} marked complete.`)} title="Mark this session as completed"><AIcon name="check" size={15} />Complete</button>
+                                <button type="button" className="ad-act danger" disabled={isBusy} onClick={() => cancel(b)} title="Cancel this session"><AIcon name="x" size={15} />Cancel</button>
+                              </>
+                            )}
+                            {(b.status === 'completed' || b.status === 'cancelled' || st === 'Completed') && <span className="ad-protected">No actions</span>}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </>
+      )}
+
+      <ConfirmDialog state={confirm} busy={busy} onClose={() => setConfirm(null)} onConfirm={() => confirm && confirm.onYes()} />
     </div>
   );
 };

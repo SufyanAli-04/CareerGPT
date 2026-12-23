@@ -5,6 +5,8 @@ import { bookingService } from '../../services/bookingService';
 
 const TIME_SLOTS = ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '03:00 PM', '04:00 PM'];
 
+const SESSION_TYPES = ['Career Guidance', 'Resume Review', 'Mock Interview', 'LinkedIn Profile Review'];
+
 const LEVELS = [
   'Student',
   'Fresh graduate',
@@ -31,6 +33,7 @@ const BookSession: React.FC = () => {
   const [name, setName] = useState(prefill.name ?? '');
   const [email, setEmail] = useState(prefill.email ?? '');
   const [level, setLevel] = useState(prefill.businessSize ?? '');
+  const [sessionType, setSessionType] = useState(SESSION_TYPES[0]);
   const [notes, setNotes] = useState(prefill.challenges ?? '');
 
   const [viewMonth, setViewMonth] = useState(() => {
@@ -99,6 +102,7 @@ const BookSession: React.FC = () => {
       const res = await bookingService.createBooking({
         name: name.trim(),
         email: email.trim(),
+        sessionType,
         businessSize: level || undefined,
         challenges: notes.trim() || undefined,
         date: dateStr,
@@ -134,10 +138,11 @@ const BookSession: React.FC = () => {
           </p>
           <dl className="bk-summary">
             <div><dt>Name</dt><dd>{name.trim()}</dd></div>
+            <div><dt>Session</dt><dd>{sessionType}</dd></div>
             <div><dt>Date</dt><dd>{dateStr}</dd></div>
             <div><dt>Time</dt><dd>{slot} (PKT)</dd></div>
             {level && <div><dt>Experience</dt><dd>{level}</dd></div>}
-            <div><dt>Status</dt><dd>Requested</dd></div>
+            <div><dt>Status</dt><dd>Pending approval</dd></div>
           </dl>
           <div className="bk-actions">
             <Link className="btn" to="/">Back to home</Link>
@@ -174,6 +179,12 @@ const BookSession: React.FC = () => {
               <input id="bk-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email"
                 aria-invalid={touched && !emailOk} />
               {touched && !emailOk && <p className="bk-err">Enter a valid email address.</p>}
+            </div>
+            <div className="field">
+              <label htmlFor="bk-type">Session type</label>
+              <select id="bk-type" value={sessionType} onChange={(e) => setSessionType(e.target.value)}>
+                {SESSION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
             </div>
             <div className="field">
               <label htmlFor="bk-level">Experience level <span className="opt">(optional)</span></label>

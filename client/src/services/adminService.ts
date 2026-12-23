@@ -1,64 +1,129 @@
 import api from './api';
 
-export interface UserActivity {
-  resumes: number;
-  interviews: number;
-  roadmaps: number;
-}
+export type PlanId = 'free' | 'pro' | 'premium';
 
 export interface AdminUser {
   _id: string;
   name: string;
   email: string;
   avatar?: string;
-  userRole: string;
-  plan: string;
+  userRole: 'Admin' | 'User' | 'Guest' | string;
+  plan: PlanId;
   suspended: boolean;
   createdAt: string;
-  activity: UserActivity;
 }
+
+export interface UserQuery {
+  search?: string;
+  role?: string;
+  status?: string;
+  plan?: string;
+  sort?: string;
+  page?: number;
+  limit?: number;
+}
+
+export const JOB_CATEGORIES = [
+  'Engineering', 'Design', 'Data Science', 'Marketing', 'Finance', 'Operations', 'Product', 'Customer Support',
+  'Web Development', 'AI / ML', 'Mobile Development',
+] as const;
+export const JOB_TYPES = ['Full-time', 'Part-time', 'Contract', 'Internship', 'Freelance'] as const;
+export const EXPERIENCE_LEVELS = ['Entry level', 'Mid level', 'Senior', 'Lead'] as const;
+export const CURRENCIES = ['USD', 'PKR', 'GBP', 'EUR', 'AED'] as const;
 
 export interface JobListing {
   _id: string;
   title: string;
   company: string;
   location: string;
-  category: 'Web Development' | 'AI / ML' | 'Mobile Development';
+  category: string;
   skills: string[];
   description: string;
   requirements: string[];
   salary?: string;
+  salaryLabel?: string;
+  jobType?: string;
+  experienceLevel?: string;
+  salaryMin?: number;
+  salaryMax?: number;
+  currency?: string;
+  applyUrl?: string;
+  deadline?: string;
+  status?: 'live' | 'draft';
+  displayStatus?: 'live' | 'draft' | 'expired';
   createdAt: string;
 }
 
+export interface JobInput {
+  title: string;
+  company: string;
+  location: string;
+  category: string;
+  skills: string;
+  description: string;
+  jobType: string;
+  experienceLevel: string;
+  salaryMin: string;
+  salaryMax: string;
+  currency: string;
+  applyUrl: string;
+  deadline: string;
+  status: 'live' | 'draft';
+}
+
+export interface AdminBooking {
+  _id: string;
+  name: string;
+  email: string;
+  sessionType?: string;
+  company?: string;
+  businessSize?: string;
+  challenges?: string;
+  date: string;
+  timeSlot: string;
+  status: 'pending' | 'upcoming' | 'ongoing' | 'completed' | 'cancelled';
+  createdAt: string;
+}
+
+export interface ActivityEvent {
+  type: 'signup' | 'resume' | 'booking' | 'upgrade' | 'job';
+  name: string;
+  text: string;
+  at: string;
+}
+
+export interface DashboardStats {
+  totalUsers: number;
+  activeUsers: number;
+  premiumUsers: number;
+  proUsers: number;
+  premiumPlanUsers: number;
+  demoRevenue: number;
+  totalResumes: number;
+  totalJobMatches: number;
+  totalInterviews: number;
+  totalRoadmaps: number;
+  weeklySignups: { label: string; count: number }[];
+  features: { name: string; count: number }[];
+}
+
 export const adminService = {
-  getDashboardStats: () => api.get('/admin/dashboard-stats'),
+  getDashboardStats: () => api.get<{ success: boolean; stats: DashboardStats }>('/admin/dashboard-stats'),
+  getActivity: () => api.get<{ success: boolean; events: ActivityEvent[] }>('/admin/activity'),
 
-  getGrowthAnalytics: () => api.get('/admin/growth-analytics'),
-
-  getFeatureUsage: () => api.get('/admin/feature-usage'),
-
-  getUsers: (search = '', page = 1, limit = 10) =>
-    api.get('/admin/users', { params: { search, page, limit } }),
-
+  getUsers: (q: UserQuery = {}) => api.get('/admin/users', { params: q }),
   toggleSuspendUser: (id: string) => api.put(`/admin/users/${id}/suspend`),
-
   deleteUser: (id: string) => api.delete(`/admin/users/${id}`),
 
-  getJobListings: (search = '', page = 1, limit = 10) =>
-    api.get('/admin/job-listings', { params: { search, page, limit } }),
-
-  addJobListing: (jobData: Omit<JobListing, '_id' | 'createdAt'>) =>
-    api.post('/admin/job-listings', jobData),
-
-  editJobListing: (id: string, jobData: Partial<JobListing>) =>
-    api.put(`/admin/job-listings/${id}`, jobData),
-
+  getJobListings: (q: { search?: string; category?: string; status?: string; page?: number; limit?: number } = {}) =>
+    api.get('/admin/job-listings', { params: q }),
+  addJobListing: (data: JobInput) => api.post('/admin/job-listings', data),
+  editJobListing: (id: string, data: Partial<JobInput>) => api.put(`/admin/job-listings/${id}`, data),
   deleteJobListing: (id: string) => api.delete(`/admin/job-listings/${id}`),
 
-  getAdminBookings: (status = 'all', search = '') =>
-    api.get('/admin/bookings', { params: { status, search } }),
-
+  getAdminBookings: () => api.get<{ success: boolean; bookings: AdminBooking[] }>('/admin/bookings'),
+  approveBooking: (id: string) => api.put(`/admin/bookings/${id}/approve`),
+  completeBooking: (id: string) => api.put(`/admin/bookings/${id}/complete`),
   cancelBooking: (id: string) => api.put(`/admin/bookings/${id}/cancel`),
 };
 export default adminService;

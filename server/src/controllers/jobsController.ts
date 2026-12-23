@@ -281,7 +281,12 @@ export const matchJobs = async (req: AuthRequest, res: Response): Promise<void> 
 		}
 
 		await ensureJobSeeded();
-		const allJobs = await JobListing.find().lean();
+		// Drafts are hidden from users, and listings past their application deadline stop matching.
+		const startOfToday = new Date();
+		startOfToday.setHours(0, 0, 0, 0);
+		const allJobs = (await JobListing.find({ status: { $ne: 'draft' } }).lean()).filter(
+			(job) => !job.deadline || new Date(job.deadline) >= startOfToday
+		);
 
 		const candidateJobs = allJobs.filter((job) => {
 			const skillMatch = hasSkillOverlap(job.skills || [], parsedSkills);

@@ -3,6 +3,7 @@ import type { RouteConfigItem } from './routeTypes';
 import { lazy } from 'react';
 import MainLayout from '../components/Layout/MainLayout';
 import Dashboard from '../pages/Dashboard';
+import AdminOnly from './AdminOnly';
 
 // Everything except the dashboard (the landing spot after login) is split into its own chunk.
 const loaders = {
@@ -42,14 +43,14 @@ export const appLayoutRouteConfig: RouteConfigItem[] = [
   { path: '/notes', element: <Notes /> },
   { path: '/profile', element: <Profile /> },
   { path: '/settings', element: <Profile /> },
+  { path: '/admin/dashboard', element: <AdminOnly><AdminDashboard /></AdminOnly> },
+  { path: '/admin/users', element: <AdminOnly><AdminUsers /></AdminOnly> },
+  { path: '/admin/jobs', element: <AdminOnly><AdminJobs /></AdminOnly> },
+  { path: '/admin/bookings', element: <AdminOnly><AdminBookings /></AdminOnly> },
 ];
 
 export const protectedRouteConfig: RouteConfigItem[] = [
   { path: '/dashboard', element: <Dashboard /> },
   { path: '/how-it-works', element: <MainLayout><HowItWorks /></MainLayout> },
   { path: '/onboarding', element: <Onboarding /> },
-  { path: '/admin/dashboard', element: <MainLayout><AdminDashboard /></MainLayout> },
-  { path: '/admin/users', element: <MainLayout><AdminUsers /></MainLayout> },
-  { path: '/admin/jobs', element: <MainLayout><AdminJobs /></MainLayout> },
-  { path: '/admin/bookings', element: <MainLayout><AdminBookings /></MainLayout> },
 ];

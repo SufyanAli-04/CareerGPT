@@ -13,6 +13,9 @@ import {
   deleteJobListing,
   getAdminBookings,
   cancelBooking,
+  approveBooking,
+  completeBooking,
+  getActivity,
 } from '../controllers/adminController';
 
 const router = Router();
@@ -25,6 +28,7 @@ router.use(admin);
 router.get('/dashboard-stats', getDashboardStats);
 router.get('/growth-analytics', getGrowthAnalytics);
 router.get('/feature-usage', getFeatureUsage);
+router.get('/activity', getActivity);
 
 // Users Management
 router.get('/users', getUsers);
@@ -39,6 +43,8 @@ router.delete('/job-listings/:id', deleteJobListing);
 
 // Session Bookings Management
 router.get('/bookings', getAdminBookings);
+router.put('/bookings/:id/approve', approveBooking);
+router.put('/bookings/:id/complete', completeBooking);
 router.put('/bookings/:id/cancel', cancelBooking);
 
 export default router;
