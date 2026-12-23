@@ -73,6 +73,8 @@ const PlanMix: React.FC<{ mix: DashboardStats['planMix'] }> = ({ mix }) => {
   );
 };
 
+const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+
 const AdminDashboard: React.FC = () => {
   const navigate = useNavigate();
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -127,7 +129,7 @@ const AdminDashboard: React.FC = () => {
             <div className="card adm-stat"><div className="label"><AIcon name="users" />Total users</div><div className="value">{stats.totalUsers}</div><div className="hint">Registered accounts, plus {stats.adminAccounts} admin {stats.adminAccounts === 1 ? 'account' : 'accounts'}</div></div>
             <div className="card adm-stat"><div className="label"><AIcon name="activity" />Active users</div><div className="value">{stats.activeUsers}</div><div className="hint">Signed in during the last 7 days</div></div>
             <div className="card adm-stat"><div className="label"><AIcon name="crown" />Premium users</div><div className="value">{stats.premiumUsers}</div><div className="hint">{stats.premiumPlanUsers} on Premium, {stats.proUsers} on Pro</div></div>
-            <div className="card adm-stat"><div className="label"><AIcon name="card" />Demo revenue</div><div className="value">${stats.demoRevenue}</div><div className="hint">Stripe test mode — no real charges are processed</div></div>
+            <div className="card adm-stat"><div className="label"><AIcon name="card" />Demo revenue</div><div className="value">{money(stats.demoRevenue)}</div><div className="hint">Paid so far in Stripe test mode, no real charges. About {money(stats.demoRunRate)} a month from current plans.{stats.demoEstimatedAccounts > 0 && ` ${stats.demoEstimatedAccounts} estimated from plan price.`}</div></div>
           </div>
 
           <div className="adm-row wide-left">

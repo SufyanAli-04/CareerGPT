@@ -9,6 +9,8 @@ import Interview from '../models/Interview';
 import Roadmap from '../models/Roadmap';
 import Notes from '../models/Notes';
 import JobListing, { CURRENCIES, EXPERIENCE_LEVELS, JOB_CATEGORIES, JOB_TYPES } from '../models/JobListing';
+import Payment from '../models/Payment';
+import { reconcileUserPayments } from './stripeController';
 import Booking, { ACTIVE_BOOKING_STATUSES, SESSION_TYPES } from '../models/Booking';
 
 // Helper: Format month name
@@ -60,6 +62,20 @@ export const getDashboardStats = async (req: AuthRequest, res: Response): Promis
     today.setHours(0, 0, 0, 0);
     const firstDay = new Date(today.getTime() - 13 * DAY); // 14 days including today
 
+    // Accounts on a paid plan that have no recorded payment yet (they paid before payments were kept) are looked up in Stripe once.
+    const paidAccounts = await User.find({ ...COUNTED_USERS, plan: { $in: [...DB_VALUES.pro, ...DB_VALUES.premium] } })
+      .select('plan planInterval stripeSubscriptionId stripeCustomerId')
+      .lean();
+    const paidIds = paidAccounts.map((u: any) => u._id);
+    const withPayments = new Set((await Payment.distinct('user', { user: { $in: paidIds } })).map(String));
+    const unrecorded = paidAccounts.filter((u: any) => !withPayments.has(String(u._id)) && u.stripeSubscriptionId);
+    if (unrecorded.length) {
+      await Promise.race([
+        reconcileUserPayments(unrecorded as any),
+        new Promise((r) => setTimeout(r, 6000)), // never hold the dashboard hostage to Stripe
+      ]);
+    }
+
     const [
       totalUsers,
       adminAccounts,
@@ -94,6 +110,26 @@ export const getDashboardStats = async (req: AuthRequest, res: Response): Promis
       Booking.find().select('status date').lean(),
     ]);
 
+    // Revenue = money actually paid (every recorded invoice, including renewals). Paid accounts with no record at all
+    // (no Stripe subscription to look up) are counted at their plan's price and flagged as estimated.
+    const [paidAgg, recordedUsers] = await Promise.all([
+      Payment.aggregate([{ $group: { _id: null, cents: { $sum: '$amountCents' }, count: { $sum: 1 } } }]),
+      Payment.distinct('user', { user: { $in: paidIds } }),
+    ]);
+    const recordedSet = new Set(recordedUsers.map(String));
+    const priceFor = (u: any) => {
+      const plan = normalizePlan(u.plan);
+      if (plan === 'premium') return PLANS.premium.priceMonthly;
+      return u.planInterval === 'quarterly' ? (PLANS.pro.priceQuarterly as number) : PLANS.pro.priceMonthly;
+    };
+    const estimatedAccounts = paidAccounts.filter((u: any) => !recordedSet.has(String(u._id)));
+    const collected = (paidAgg[0]?.cents ?? 0) / 100 + estimatedAccounts.reduce((n: number, u: any) => n + priceFor(u), 0);
+    // Per-month equivalent of what current subscribers pay: $29 per 3 months counts as $9.67 a month.
+    const monthlyRunRate = paidAccounts.reduce(
+      (n: number, u: any) => n + (u.planInterval === 'quarterly' && normalizePlan(u.plan) === 'pro' ? (PLANS.pro.priceQuarterly as number) / 3 : priceFor(u)),
+      0
+    );
+
     const dailySignups = Array.from({ length: 14 }, (_, i) => {
       const start = new Date(firstDay.getTime() + i * DAY);
       const end = new Date(start.getTime() + DAY);
@@ -124,8 +160,10 @@ export const getDashboardStats = async (req: AuthRequest, res: Response): Promis
         premiumUsers: proUsers + premiumPlanUsers,
         proUsers,
         premiumPlanUsers,
-        // Plan price x accounts on that plan. Stripe stays in test mode, so this is a demo figure, not real money.
-        demoRevenue: proUsers * PLANS.pro.priceMonthly + premiumPlanUsers * PLANS.premium.priceMonthly,
+        // What paid accounts have paid so far in Stripe test mode, so a 3-month Pro payment counts as $29. Demo money only.
+        demoRevenue: Math.round(collected * 100) / 100,
+        demoRunRate: Math.round(monthlyRunRate * 100) / 100,
+        demoEstimatedAccounts: estimatedAccounts.length,
         totalResumes,
         totalJobMatches,
         totalInterviews,

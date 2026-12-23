@@ -100,6 +100,8 @@ export interface DashboardStats {
   proUsers: number;
   premiumPlanUsers: number;
   demoRevenue: number;
+  demoRunRate: number;
+  demoEstimatedAccounts: number;
   totalResumes: number;
   totalJobMatches: number;
   totalInterviews: number;

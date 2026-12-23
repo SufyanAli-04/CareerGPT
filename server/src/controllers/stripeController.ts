@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import Stripe from 'stripe';
 import { env } from '../config/env';
 import User, { IUser } from '../models/User';
+import Payment from '../models/Payment';
 import { PLANS, PlanId, normalizePlan, stripePriceEnv, planFromStripePrice } from '../config/plans';
 
 const isDummyKey = !env.STRIPE_SECRET_KEY;
@@ -13,6 +14,67 @@ const LIVE_KEY_MESSAGE = 'Checkout is disabled: this demo only runs in Stripe te
 const stripe = new Stripe(env.STRIPE_SECRET_KEY || 'sk_test_dummy_key_for_init', {} as any);
 
 type Interval = 'monthly' | 'quarterly';
+
+/**
+ * Turn a paid Stripe invoice into the fields we keep. Pure, so it can be tested without Stripe.
+ * The billing interval comes from the subscription metadata set at checkout; failing that it is inferred
+ * from the amount (Pro at the 3-month price is quarterly; everything else is monthly).
+ */
+export const paymentFromInvoice = (inv: any, plan: PlanId, metaInterval?: string) => {
+  const amountCents = Number(inv?.amount_paid ?? 0);
+  if (!inv?.id || amountCents <= 0 || (plan !== 'pro' && plan !== 'premium')) return null;
+  const quarterlyCents = Math.round(((PLANS.pro.priceQuarterly as number) || 0) * 100);
+  const interval: Interval =
+    metaInterval === 'quarterly' || metaInterval === 'monthly'
+      ? metaInterval
+      : plan === 'pro' && amountCents >= quarterlyCents ? 'quarterly' : 'monthly';
+  const paidAtSec = inv?.status_transitions?.paid_at ?? inv?.created;
+  return {
+    plan: plan as 'pro' | 'premium',
+    interval,
+    amountCents,
+    currency: String(inv?.currency || 'usd'),
+    stripeInvoiceId: String(inv.id),
+    paidAt: paidAtSec ? new Date(paidAtSec * 1000) : new Date(),
+  };
+};
+
+/** Save one payment. Safe to call twice for the same invoice. */
+const savePayment = async (user: IUser, inv: any, metaInterval?: string, metaPlan?: string) => {
+  // The invoice can arrive before the checkout event has moved the user onto the paid plan, so trust the plan Stripe carries.
+  const plan = metaPlan === 'pro' || metaPlan === 'premium' ? metaPlan : normalizePlan(user.plan);
+  const p = paymentFromInvoice(inv, plan, metaInterval || user.planInterval);
+  if (!p) return false;
+  try {
+    await Payment.updateOne({ stripeInvoiceId: p.stripeInvoiceId }, { $setOnInsert: { user: user._id, ...p } }, { upsert: true });
+    return true;
+  } catch (err: any) {
+    if (err?.code === 11000) return true; // already recorded
+    throw err;
+  }
+};
+
+/**
+ * Accounts that paid before payments were recorded have no rows yet. Look their paid invoices up in Stripe (test mode)
+ * once, so the dashboard shows what they really paid. Quiet no-op when Stripe is not configured or a lookup fails.
+ */
+export const reconcileUserPayments = async (users: IUser[]): Promise<void> => {
+  if (isDummyKey || isLiveKey) return;
+  for (const user of users.slice(0, 10)) {
+    if (!user.stripeSubscriptionId) continue;
+    try {
+      const sub: any = await stripe.subscriptions.retrieve(user.stripeSubscriptionId);
+      const metaInterval = sub?.metadata?.interval;
+      const list = await stripe.invoices.list({ subscription: user.stripeSubscriptionId, status: 'paid', limit: 24 });
+      for (const inv of list.data) await savePayment(user, inv, metaInterval, sub?.metadata?.plan);
+      if ((metaInterval === 'monthly' || metaInterval === 'quarterly') && user.planInterval !== metaInterval) {
+        await User.updateOne({ _id: user._id }, { $set: { planInterval: metaInterval } });
+      }
+    } catch (err: any) {
+      console.error('Payment reconcile skipped for a user:', err?.message);
+    }
+  }
+};
 
 
 const publicUser = (u: IUser) => ({
@@ -58,6 +120,7 @@ const applySubscription = async (user: IUser, sub: any, planHint?: PlanId | null
   user.plan = plan;
   if (wasPlan !== plan || !user.planStartedAt) user.planStartedAt = new Date(); // usage cycle restarts on a plan change
   user.stripeSubscriptionId = sub.id;
+  if (sub?.metadata?.interval === 'monthly' || sub?.metadata?.interval === 'quarterly') user.planInterval = sub.metadata.interval;
   if (typeof sub.customer === 'string') user.stripeCustomerId = sub.customer;
   user.planRenewsAt = periodEndOf(sub);
   user.planCancelAtPeriodEnd = !!sub.cancel_at_period_end;
@@ -69,6 +132,7 @@ const applySubscription = async (user: IUser, sub: any, planHint?: PlanId | null
 const downgradeToFree = async (user: IUser) => {
   user.plan = 'free';
   user.stripeSubscriptionId = undefined;
+  user.planInterval = undefined;
   user.planRenewsAt = undefined;
   user.planCancelAtPeriodEnd = false;
   user.paymentFailedAt = undefined;
@@ -285,7 +349,11 @@ export const stripeWebhook = async (req: Request, res: Response): Promise<void> 
       }
       case 'invoice.paid': {
         const user = typeof obj.customer === 'string' ? await User.findOne({ stripeCustomerId: obj.customer }) : null;
-        if (user && user.paymentFailedAt) { user.paymentFailedAt = undefined; await user.save(); }
+        if (user) {
+          // Every paid invoice is one payment: a first purchase, or a monthly / 3-monthly renewal.
+          await savePayment(user, obj, obj.subscription_details?.metadata?.interval, obj.subscription_details?.metadata?.plan);
+          if (user.paymentFailedAt) { user.paymentFailedAt = undefined; await user.save(); }
+        }
         break;
       }
       case 'customer.subscription.deleted': {

@@ -32,6 +32,7 @@ export interface IUser extends Document {
   onboardingCompleted?: boolean;
   planStartedAt?: Date;
   planRenewsAt?: Date;
+  planInterval?: 'monthly' | 'quarterly';
   planCancelAtPeriodEnd?: boolean;
   paymentFailedAt?: Date;
   passwordResetTokenHash?: string;
@@ -82,6 +83,8 @@ const UserSchema = new Schema<IUser>(
     onboardingCompleted: { type: Boolean },
     planStartedAt: { type: Date },
     planRenewsAt: { type: Date },
+    // How the current paid plan is billed: every month, or once per 3 months (Pro only).
+    planInterval: { type: String, enum: ['monthly', 'quarterly'] },
     planCancelAtPeriodEnd: { type: Boolean, default: false },
     paymentFailedAt: { type: Date },
     // Only a SHA-256 hash of the reset token is stored, never the token itself. Cleared on use.
