@@ -13,6 +13,7 @@ import { env } from '../config/env';
 import { emailEnabled, sendPasswordResetEmail } from '../services/emailService';
 import { clientIp } from '../middleware/rateLimit';
 import { publicUser } from '../utils/publicUser';
+import { audit } from '../services/auditLog';
 import { issueSession, revokeAllForUser, revokeByRefreshToken, rotateSession } from '../services/sessionService';
 import { email as cleanEmail, text } from '../utils/validate';
 import { clearFailures, countHit, lockedFor, recordFailure } from '../services/attemptLimiter';
@@ -106,6 +107,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       lastLoginAt: new Date(),
     });
 
+    await audit(req, 'auth.register', { actor: user, email: user.email });
     res.status(201).json({
       success: true,
       ...(await issueSession(user, req)),
@@ -136,11 +138,13 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     const ipKey = `login:ip:${clientIp(req)}`;
     const wait = Math.max(await lockedFor(acctKey), await lockedFor(ipKey));
     if (wait > 0) {
+      await audit(req, 'auth.login', { email, outcome: 'blocked', meta: { reason: 'too many attempts', waitSeconds: wait } });
       tooMany(res, wait);
       return;
     }
     const failed = async () => {
       await Promise.all([recordFailure(acctKey, ACCOUNT_LIMIT), recordFailure(ipKey, IP_LIMIT)]);
+      await audit(req, 'auth.login', { email, outcome: 'failure', meta: { reason: 'wrong email or password' } });
       res.status(401).json({ message: 'Invalid email or password' });
     };
 
@@ -175,6 +179,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       }
       adminUser.lastLoginAt = new Date();
       await adminUser.save();
+      await audit(req, 'auth.login', { actor: adminUser, email, meta: { admin: true } });
 
       res.json({
         success: true,
@@ -193,11 +198,13 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     await clearFailures(acctKey);
 
     if (user.suspended) {
+      await audit(req, 'auth.login', { actor: user, email, outcome: 'denied', meta: { reason: 'account suspended' } });
       res.status(403).json({ message: 'Your account has been suspended. Please contact support.' });
       return;
     }
 
     await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+    await audit(req, 'auth.login', { actor: user, email });
 
     res.json({
       success: true,
@@ -329,6 +336,7 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
       ? (env.ADMIN_PASSWORD_HASH ? await bcrypt.compare(currentPassword, env.ADMIN_PASSWORD_HASH) : false)
       : await user.matchPassword(currentPassword);
     if (!currentOk) {
+      await audit(req, 'auth.password_change', { actor: user, outcome: 'failure', meta: { reason: 'wrong current password' } });
       res.status(400).json({ message: 'Your current password is not correct.' });
       return;
     }
@@ -341,6 +349,7 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
     user.sessionsValidAfter = nowToSecond(); // every other device is signed out
     await user.save();
     await revokeAllForUser(user._id);
+    await audit(req, 'auth.password_change', { actor: user, meta: { otherSessionsEnded: true } });
     res.json({
       success: true,
       ...(await issueSession(user, req)), // a brand-new session for this device only
@@ -358,6 +367,7 @@ export const logoutAll = async (req: Request, res: Response): Promise<void> => {
   try {
     await User.updateOne({ _id: (req as any).user._id }, { $set: { sessionsValidAfter: nowToSecond() } });
     await revokeAllForUser((req as any).user._id);
+    await audit(req, 'session.logout_all', { actor: (req as any).user });
     res.json({ success: true, message: 'Signed out everywhere.' });
   } catch (error) {
     sendAuthError(res, error, 'Sign out everywhere');
@@ -388,6 +398,8 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
     const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     if (email && email.length <= 254 && /^\S+@\S+\.\S+$/.test(email)) {
       const user = await User.findOne({ email }).select('+passwordResetRequestedAt');
+      // Kept in the log only: the visitor always gets the same answer, so this never reveals which emails exist.
+      await audit(req, 'auth.password_reset_request', { email, actor: user, meta: { accountFound: !!user } });
       // Shared guest/demo accounts and suspended accounts never get reset links.
       if (user && user.userRole !== 'Guest' && user.userRole !== 'Admin' && !user.suspended) {
         const last = user.passwordResetRequestedAt?.getTime() || 0;
@@ -435,6 +447,7 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
       passwordResetExpires: { $gt: new Date() },
     }).select('+passwordResetTokenHash +passwordResetExpires');
     if (!user) {
+      await audit(req, 'auth.password_reset', { outcome: 'failure', meta: { reason: 'invalid or expired link' } });
       res.status(400).json({ message: 'This reset link is invalid or has expired. Request a new one.' });
       return;
     }
@@ -444,6 +457,7 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
     user.sessionsValidAfter = nowToSecond();
     await user.save();
     await revokeAllForUser(user._id); // whoever knew the old password is signed out everywhere
+    await audit(req, 'auth.password_reset', { actor: user, email: user.email });
     res.json({ success: true, message: 'Your password has been updated. You can sign in now.' });
   } catch (error) {
     sendAuthError(res, error, 'Reset password');
@@ -481,6 +495,7 @@ export const guestLogin = async (req: Request, res: Response): Promise<void> => 
       guestExpiresAt: new Date(Date.now() + GUEST_TTL_MS),
     });
 
+    await audit(req, 'auth.guest_start', { actor: user });
     res.status(201).json({
       success: true,
       ...(await issueSession(user, req)),
@@ -503,6 +518,8 @@ export const refresh = async (req: Request, res: Response): Promise<void> => {
     }
     const result = await rotateSession(refreshToken, req);
     if (!result.ok) {
+      // A refresh token that was already used came back: the session is ended on purpose. Worth a record, as it can mean theft.
+      if (result.reason === 'reuse') await audit(req, 'session.refresh_reuse', { outcome: 'denied', meta: { action: 'session ended' } });
       res.status(401).json({ message: 'Your session has ended. Please sign in again.' });
       return;
     }
@@ -518,6 +535,7 @@ export const refresh = async (req: Request, res: Response): Promise<void> => {
 export const logout = async (req: Request, res: Response): Promise<void> => {
   try {
     if (typeof req.body.refreshToken === 'string' && req.body.refreshToken.length <= 200) await revokeByRefreshToken(req.body.refreshToken);
+    await audit(req, 'session.logout');
     res.json({ success: true });
   } catch (error) {
     sendAuthError(res, error, 'Sign out');

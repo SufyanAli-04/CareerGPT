@@ -11,7 +11,7 @@ interface CustomError extends Error {
 
 /**
  * The last stop for any error. Clients get a short, safe message. Internal details (database errors, file paths,
- * parser internals, stack traces) are logged on the server and are only shown to the developer in development.
+ * parser internals, stack traces) are logged on the server and are only shown to the developer when NODE_ENV is explicitly "development".
  */
 const errorHandler = (err: CustomError, req: Request, res: Response, _next: NextFunction): void => {
   let statusCode = err.statusCode || err.status || 500;
@@ -44,7 +44,7 @@ const errorHandler = (err: CustomError, req: Request, res: Response, _next: Next
   res.status(statusCode).json({
     success: false,
     message,
-    stack: env.NODE_ENV === 'development' ? err.stack : undefined,
+    ...(env.DEBUG ? { stack: err.stack } : {}), // never sent in production
   });
 };
 

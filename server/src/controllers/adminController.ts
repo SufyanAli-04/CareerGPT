@@ -12,6 +12,10 @@ import JobListing, { CURRENCIES, EXPERIENCE_LEVELS, JOB_CATEGORIES, JOB_TYPES } 
 import Payment from '../models/Payment';
 import { reconcileUserPayments } from './stripeController';
 import Booking, { ACTIVE_BOOKING_STATUSES, SESSION_TYPES } from '../models/Booking';
+import Session from '../models/Session';
+import AuditLog from '../models/AuditLog';
+import { audit } from '../services/auditLog';
+import { int, oneOf } from '../utils/validate';
 
 // Helper: Format month name
 const getMonthName = (monthIndex: number): string => {
@@ -380,6 +384,8 @@ export const toggleSuspendUser = async (req: AuthRequest, res: Response): Promis
 
     user.suspended = !user.suspended;
     await user.save();
+    if (user.suspended) await Session.deleteMany({ user: user._id }); // a suspended account is signed out right away
+    await audit(req, user.suspended ? 'admin.user_suspend' : 'admin.user_unsuspend', { actor: req.user, target: String(user._id), meta: { targetEmail: user.email } });
 
     res.json({
       success: true,
@@ -415,7 +421,9 @@ export const deleteUser = async (req: AuthRequest, res: Response): Promise<void>
       Interview.deleteMany({ user: userId }),
       Roadmap.deleteMany({ user: userId }),
       Notes.deleteMany({ user: userId }),
+      Session.deleteMany({ user: userId }),
     ]);
+    await audit(req, 'admin.user_delete', { actor: req.user, target: String(userId), meta: { targetEmail: user.email } });
 
     res.json({ success: true, message: 'User and all associated data deleted' });
   } catch (error) {
@@ -544,6 +552,7 @@ export const addJobListing = async (req: AuthRequest, res: Response): Promise<vo
     const d = parsed.data;
     d.salary = salaryLabel(d.salaryMin, d.salaryMax, d.currency) || (typeof req.body.salary === 'string' ? req.body.salary.trim() : '');
     const job = await JobListing.create(d);
+    await audit(req, 'admin.job_create', { actor: req.user, target: String(job._id), meta: { title: job.title } });
     res.status(201).json({ success: true, job });
   } catch (error) {
     console.error('Add Job Listing Error:', error);
@@ -568,6 +577,7 @@ export const editJobListing = async (req: AuthRequest, res: Response): Promise<v
       job.salary = salaryLabel(job.salaryMin, job.salaryMax, job.currency);
     }
     const updatedJob = await job.save();
+    await audit(req, 'admin.job_update', { actor: req.user, target: String(job._id), meta: { title: job.title } });
     res.json({ success: true, job: updatedJob });
   } catch (error) {
     console.error('Edit Job Listing Error:', error);
@@ -582,6 +592,7 @@ export const deleteJobListing = async (req: AuthRequest, res: Response): Promise
       res.status(404).json({ success: false, message: 'Job listing not found' });
       return;
     }
+    await audit(req, 'admin.job_delete', { actor: req.user, target: String(job._id), meta: { title: job.title } });
     res.json({ success: true, message: 'Job listing deleted successfully' });
   } catch (error) {
     console.error('Delete Job Listing Error:', error);
@@ -615,6 +626,7 @@ const changeBookingStatus =
       }
       booking.status = to;
       await booking.save();
+      await audit(req, to === 'upcoming' ? 'admin.booking_approve' : to === 'completed' ? 'admin.booking_complete' : 'admin.booking_cancel', { actor: req.user, target: String(booking._id) });
       res.json({ success: true, message: done, booking });
     } catch (error: any) {
       console.error('Booking status error:', error);
@@ -626,3 +638,25 @@ export const approveBooking = changeBookingStatus(['pending'], 'upcoming', 'Sess
 export const completeBooking = changeBookingStatus(['upcoming', 'ongoing'], 'completed', 'Session marked as completed');
 export const cancelBooking = changeBookingStatus([...ACTIVE_BOOKING_STATUSES], 'cancelled', 'Booking session has been cancelled successfully');
 export { SESSION_TYPES };
+
+// ─── 8. Audit log (read-only) ────────────────────────────────────────────────
+// GET /api/admin/audit-log?event=auth.login&outcome=failure&page=1&limit=50
+export const getAuditLog = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const filter: Record<string, unknown> = {};
+    // Exact matches only, from plain strings: nothing from the query string is ever used as a database operator or pattern.
+    if (typeof req.query.event === 'string' && req.query.event) filter.event = req.query.event.slice(0, 60);
+    const outcome = oneOf(req.query.outcome, ['success', 'failure', 'blocked', 'denied'] as const);
+    if (outcome) filter.outcome = outcome;
+    const page = int(req.query.page, 1, 10000) ?? 1;
+    const limit = int(req.query.limit, 1, 100) ?? 50;
+    const [entries, total] = await Promise.all([
+      AuditLog.find(filter).sort({ at: -1 }).skip((page - 1) * limit).limit(limit).populate('actor', 'name email userRole').lean(),
+      AuditLog.countDocuments(filter),
+    ]);
+    res.json({ success: true, total, page, pages: Math.max(1, Math.ceil(total / limit)), entries });
+  } catch (error) {
+    console.error('Get Audit Log Error:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+};

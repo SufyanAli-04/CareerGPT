@@ -1,3 +1,4 @@
+import { audit } from '../services/auditLog';
 import { Request, Response } from 'express';
 import Stripe from 'stripe';
 import { env } from '../config/env';
@@ -95,6 +96,7 @@ const applySubscription = async (user: IUser, sub: any, planHint?: PlanId | null
   const plan = planHint || planFromSubscription(sub);
   if (!plan || plan === 'free') return;
   const wasPlan = normalizePlan(user.plan);
+  if (wasPlan !== plan) await audit(null, 'billing.plan_changed', { actor: user, meta: { from: wasPlan, to: plan, via: 'stripe' } });
   user.plan = plan;
   if (wasPlan !== plan || !user.planStartedAt) user.planStartedAt = new Date(); // usage cycle restarts on a plan change
   user.stripeSubscriptionId = sub.id;
@@ -108,6 +110,7 @@ const applySubscription = async (user: IUser, sub: any, planHint?: PlanId | null
 };
 
 const downgradeToFree = async (user: IUser) => {
+  await audit(null, 'billing.plan_changed', { actor: user, meta: { from: normalizePlan(user.plan), to: 'free', via: 'stripe' } });
   user.plan = 'free';
   user.stripeSubscriptionId = undefined;
   user.planInterval = undefined;
@@ -182,6 +185,7 @@ export const createCheckoutSession = async (req: Request, res: Response): Promis
       custom_text: { submit: { message: 'Demo checkout — test mode, no real charge. Use test card 4242 4242 4242 4242.' } },
     });
 
+    await audit(req, 'billing.checkout_started', { actor: user, meta: { plan, interval } });
     res.json({ success: true, url: session.url });
   } catch (error: any) {
     console.error('Stripe Session Error:', error);

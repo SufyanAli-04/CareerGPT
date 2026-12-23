@@ -94,7 +94,7 @@ const Notes: React.FC = () => {
           });
         }
       } catch (e) {
-        console.log('Skipping roadmap suggestions');
+        if (import.meta.env.DEV) console.log('Skipping roadmap suggestions');
       }
 
       // 2. Fetch resumes for weaknesses
@@ -114,7 +114,7 @@ const Notes: React.FC = () => {
           }
         }
       } catch (e) {
-        console.log('Skipping resume suggestions');
+        if (import.meta.env.DEV) console.log('Skipping resume suggestions');
       }
 
       // Fallback/standard tech suggestions
@@ -133,7 +133,7 @@ const Notes: React.FC = () => {
 
       setSuggestions(list);
     } catch (err) {
-      console.log('Error loading suggestions', err);
+      if (import.meta.env.DEV) console.log('Error loading suggestions', err);
     } finally {
       setLoadingSuggestions(false);
     }

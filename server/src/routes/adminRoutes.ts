@@ -17,6 +17,7 @@ import {
   approveBooking,
   completeBooking,
   getActivity,
+  getAuditLog,
 } from '../controllers/adminController';
 
 const router = Router();
@@ -33,6 +34,7 @@ router.get('/feature-usage', getFeatureUsage);
 router.get('/activity', getActivity);
 
 // Users Management
+router.get('/audit-log', getAuditLog);
 router.get('/users', getUsers);
 router.put('/users/:id/suspend', toggleSuspendUser);
 router.delete('/users/:id', deleteUser);

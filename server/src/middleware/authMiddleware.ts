@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import User, { IUser } from '../models/User';
 import { sessionAlive } from '../services/sessionService';
+import { audit } from '../services/auditLog';
 
 export interface AuthRequest extends Request {
   user?: IUser;
@@ -54,10 +55,12 @@ const protect = async (req: AuthRequest, res: Response, next: NextFunction): Pro
   }
 };
 
-export const admin = (req: AuthRequest, res: Response, next: NextFunction): void => {
+export const admin = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   if (req.user && req.user.userRole === 'Admin') {
     next();
   } else {
+    // A signed-in non-admin knocked on an admin door: always worth a record.
+    await audit(req, 'authz.admin_denied', { actor: req.user, outcome: 'denied', meta: { path: req.originalUrl.split('?')[0] } });
     res.status(403).json({ message: 'Access denied: admin credentials required' });
   }
 };

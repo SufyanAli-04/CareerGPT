@@ -248,7 +248,7 @@ const InterviewPage: React.FC = () => {
             }
           }
         } catch (err) {
-          console.log('Failed to fetch resume context', err);
+          if (import.meta.env.DEV) console.log('Failed to fetch resume context', err);
         } finally {
           setLoadingContext(false);
         }

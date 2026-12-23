@@ -48,5 +48,10 @@
     "pdf-parse": "^1.1.1",
     "resend": "^6.12.4",
     "stripe": "^22.1.1"
+  },
+  "nodemonConfig": {
+    "env": {
+      "NODE_ENV": "development"
+    }
   }
 }

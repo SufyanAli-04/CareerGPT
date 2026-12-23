@@ -3,7 +3,7 @@ import { AuthRequest } from '../middleware/authMiddleware';
 import Roadmap from '../models/Roadmap';
 import Resume from '../models/Resume';
 import { generateCareerRoadmap } from '../services/aiService';
-import { int, text } from '../utils/validate';
+import { int, text, oneOf } from '../utils/validate';
 
 // @desc    Generate personalized career roadmap
 // @route   POST /api/roadmap/generate
@@ -12,7 +12,7 @@ export const generateRoadmap = async (req: AuthRequest, res: Response): Promise<
   try {
     const targetRole = text(req.body.targetRole, 100, 1);
     const timeframe = text(req.body.timeframe, 60, 1);
-    const skillLevel = text(req.body.skillLevel, 60, 1);
+    const skillLevel = oneOf(req.body.skillLevel, ['Beginner', 'Intermediate', 'Advanced'] as const);
 
     if (!targetRole || !timeframe || !skillLevel) {
       res.status(400).json({ message: 'targetRole, timeframe, and skillLevel are required' });

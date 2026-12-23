@@ -69,7 +69,7 @@ const Roadmap: React.FC = () => {
         setTargetRole(intRes.interviews[0].role);
       }
     } catch (err) {
-      console.log('Failed to fetch user context for roadmap', err);
+      if (import.meta.env.DEV) console.log('Failed to fetch user context for roadmap', err);
     } finally {
       setLoadingContext(false);
     }

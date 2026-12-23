@@ -18,8 +18,11 @@ import usageRoutes from './routes/usageRoutes';
 import { stripeWebhook } from './controllers/stripeController';
 import adminRoutes from './routes/adminRoutes';
 import bookingRoutes from './routes/bookingRoutes';
+import { securityHeaders } from './middleware/securityHeaders';
 
 const app = express();
+app.set('env', env.IS_PRODUCTION ? 'production' : 'development'); // Express itself prints stack traces whenever its own env is not "production"
+app.use(securityHeaders); // first, so every response (errors and 404s included) carries the headers
 
 // Ensure DB connection middleware for serverless
 app.use(async (req, res, next) => {
@@ -35,7 +38,7 @@ app.use(async (req, res, next) => {
     res.status(503).json({
       success: false,
       message: 'Database is temporarily unavailable. Please try again in a moment.',
-      ...(env.NODE_ENV !== 'production' ? { detail: err.message } : {}),
+      ...(env.DEBUG ? { detail: err.message } : {}),
     });
   }
 });
@@ -48,7 +51,7 @@ const allowedOrigins = env.CLIENT_URL
   ? env.CLIENT_URL.split(',').map((url) => url.trim().replace(/\/$/, '')).filter(Boolean)
   : [];
 const isLocalOrigin = (o: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
-if (env.NODE_ENV === 'production' && !allowedOrigins.some((o) => o.startsWith('https://'))) {
+if (env.IS_PRODUCTION && !allowedOrigins.some((o) => o.startsWith('https://'))) {
   console.warn('⚠️  CLIENT_URL is not set to your https frontend URL, so browsers on your site will be blocked by CORS.');
 }
 
@@ -58,7 +61,7 @@ app.use(
     origin: (origin, callback) => {
       if (!origin) return callback(null, true); // not a browser (curl, server-to-server, Stripe): CORS does not apply
       const clean = origin.replace(/\/$/, '');
-      if (allowedOrigins.includes(clean) || (env.NODE_ENV !== 'production' && isLocalOrigin(clean))) return callback(null, true);
+      if (allowedOrigins.includes(clean) || (!env.IS_PRODUCTION && isLocalOrigin(clean))) return callback(null, true);
       return callback(null, false); // no CORS headers, so the browser refuses to read the response
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -79,7 +82,7 @@ app.use((req, _res, next) => {
   if (req.body === undefined) req.body = {};
   next();
 });
-if (env.NODE_ENV === 'development') app.use(morgan('dev'));
+if (env.DEBUG) app.use(morgan('dev')); // request logging is a development aid only
 
 // ─── Root Route ───────────────────────────────────────────────────────────────
 app.get('/', (_req, res) => {

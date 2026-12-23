@@ -47,6 +47,11 @@ export const env = {
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
   OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
   NODE_ENV: process.env.NODE_ENV || 'development',
+  // Production = NODE_ENV=production OR running on Vercel, so a missing NODE_ENV on a deployment can never switch protections off.
+  IS_PRODUCTION: isProduction,
+  // Developer-only extras (stack traces in responses, request logging, error details). They need an EXPLICIT NODE_ENV=development
+  // and are never on in production or on Vercel; an unset NODE_ENV does not count.
+  DEBUG: process.env.NODE_ENV === 'development' && !isProduction,
   CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:5173',
   STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || '',
   // Admin sign-in. The password is never stored in code: only a bcrypt hash lives in the backend environment.
