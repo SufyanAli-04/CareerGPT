@@ -20,7 +20,7 @@ const protect = async (req: AuthRequest, res: Response, next: NextFunction): Pro
   }
 
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET) as { id: string; iat?: number };
+    const decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] }) as { id: string; iat?: number };
     const user = await User.findById(decoded.id).select('-password');
 
     if (!user) {

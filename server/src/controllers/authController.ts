@@ -11,9 +11,27 @@ import Resume from '../models/Resume';
 import Roadmap from '../models/Roadmap';
 import { env } from '../config/env';
 import { emailEnabled, sendPasswordResetEmail } from '../services/emailService';
+import { clientIp } from '../middleware/rateLimit';
+import { clearFailures, countHit, lockedFor, recordFailure } from '../services/attemptLimiter';
 
-const generateToken = (id: string): string => {
-  return jwt.sign({ id }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as any });
+// Brute-force limits. 5 wrong passwords lock that email for 15 minutes; 30 wrong passwords from one IP lock that IP.
+const ACCOUNT_LIMIT = { max: 5, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 };
+const IP_LIMIT = { max: 30, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 };
+const SIGNUP_LIMIT = { max: 10, windowMs: 60 * 60 * 1000 };
+
+const tooMany = (res: Response, seconds: number): void => {
+  res.setHeader('Retry-After', String(seconds));
+  res.status(429).json({ message: `Too many failed sign-in attempts. Try again in ${Math.max(1, Math.ceil(seconds / 60))} minute${seconds > 60 ? 's' : ''}.` });
+};
+
+// How long a login lasts. Admin tokens are short because they can do the most damage if one leaks; guests are deleted after 24h anyway.
+const TOKEN_LIFETIME: Record<string, string> = { Admin: '8h', Guest: '24h' };
+
+const generateToken = (id: string, role?: string): string => {
+  return jwt.sign({ id }, env.JWT_SECRET, {
+    algorithm: 'HS256', // pinned, and checked again in protect(), so a token can never pick its own algorithm
+    expiresIn: (TOKEN_LIFETIME[role || ''] || env.JWT_EXPIRES_IN) as any,
+  });
 };
 
 
@@ -47,10 +65,18 @@ const sendAuthError = (res: Response, error: unknown, label: string): void => {
 export const register = async (req: Request, res: Response): Promise<void> => {
   try {
     const { name, password, userRole } = req.body;
-    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : req.body.email;
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
 
-    if (!name || !email || !password) {
+    // Only plain text is accepted. An object here (e.g. {"$ne": null}) would otherwise become a database query.
+    if (typeof name !== 'string' || typeof password !== 'string' || !name.trim() || !email || !password) {
       res.status(400).json({ message: 'Please provide all required fields' });
+      return;
+    }
+
+    const wait = await countHit(`signup:ip:${clientIp(req)}`, SIGNUP_LIMIT);
+    if (wait > 0) {
+      res.setHeader('Retry-After', String(wait));
+      res.status(429).json({ message: 'Too many accounts created from this network. Please try again later.' });
       return;
     }
 
@@ -84,7 +110,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 
     res.status(201).json({
       success: true,
-      token: generateToken((user._id as unknown) as string),
+      token: generateToken((user._id as unknown) as string, user.userRole),
       user: {
         _id: user._id,
         name: user.name,
@@ -118,12 +144,26 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 export const login = async (req: Request, res: Response): Promise<void> => {
   try {
     const { password } = req.body;
-    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : req.body.email;
+    // Only plain text is accepted. An object here (e.g. {"$ne": null}) would otherwise become a database query.
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
 
-    if (!email || !password) {
+    if (!email || typeof password !== 'string' || !password) {
       res.status(400).json({ message: 'Please provide email and password' });
       return;
     }
+
+    // Brute-force protection. The same rules apply to every email, real or not, so this also reveals nothing about which accounts exist.
+    const acctKey = `login:acct:${email}`;
+    const ipKey = `login:ip:${clientIp(req)}`;
+    const wait = Math.max(await lockedFor(acctKey), await lockedFor(ipKey));
+    if (wait > 0) {
+      tooMany(res, wait);
+      return;
+    }
+    const failed = async () => {
+      await Promise.all([recordFailure(acctKey, ACCOUNT_LIMIT), recordFailure(ipKey, IP_LIMIT)]);
+      res.status(401).json({ message: 'Invalid email or password' });
+    };
 
     // Admin sign-in: checked against ADMIN_EMAIL + ADMIN_PASSWORD_HASH from the backend environment.
     // There is no admin password in the code. If either variable is unset, admin sign-in is simply off.
@@ -135,9 +175,10 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         ? await adminUser.matchPassword(String(password))
         : env.ADMIN_PASSWORD_HASH ? await bcrypt.compare(String(password), env.ADMIN_PASSWORD_HASH) : false;
       if (!ok) {
-        res.status(401).json({ message: 'Invalid email or password' });
+        await failed();
         return;
       }
+      await clearFailures(acctKey);
       if (!adminUser) {
         adminUser = await User.create({
           name: 'Admin',
@@ -158,7 +199,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
       res.json({
         success: true,
-        token: generateToken((adminUser._id as unknown) as string),
+        token: generateToken((adminUser._id as unknown) as string, 'Admin'),
         user: {
           _id: adminUser._id,
           name: adminUser.name,
@@ -187,9 +228,10 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     const user = await User.findOne({ email });
     // Admin accounts never sign in with a password stored in the database (see the admin block above).
     if (!user || user.userRole === 'Admin' || !(await user.matchPassword(password))) {
-      res.status(401).json({ message: 'Invalid email or password' });
+      await failed();
       return;
     }
+    await clearFailures(acctKey);
 
     if (user.suspended) {
       res.status(403).json({ message: 'Your account has been suspended. Please contact support.' });
@@ -200,7 +242,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
     res.json({
       success: true,
-      token: generateToken((user._id as unknown) as string),
+      token: generateToken((user._id as unknown) as string, user.userRole),
       user: {
         _id: user._id,
         name: user.name,
@@ -270,21 +312,23 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
       onboardingCompleted,
     } = req.body;
 
-    if (name !== undefined) user.name = name;
-    if (currentRole !== undefined) user.currentRole = currentRole;
-    if (targetRole !== undefined) user.targetRole = targetRole;
+    // Free-text profile fields must be plain text of a sensible size (no objects, no megabyte strings).
+    const text = (v: unknown, max = 200): string | undefined => (typeof v === 'string' ? v.slice(0, max) : undefined);
+    if (text(name, 120) !== undefined) user.name = text(name, 120) as string;
+    if (text(currentRole) !== undefined) user.currentRole = text(currentRole) as string;
+    if (text(targetRole) !== undefined) user.targetRole = text(targetRole) as string;
     if (typeof experienceLevel === 'string') user.experienceLevel = experienceLevel.slice(0, 60);
     if (Array.isArray(goals)) user.goals = goals.filter((g: unknown) => typeof g === 'string').slice(0, 8).map((g: string) => g.slice(0, 60));
-    if (avatar !== undefined) user.avatar = avatar;
-    if (firstName !== undefined) user.firstName = firstName;
-    if (lastName !== undefined) user.lastName = lastName;
-    if (dateOfBirth !== undefined) user.dateOfBirth = dateOfBirth;
-    if (phoneNumber !== undefined) user.phoneNumber = phoneNumber;
-    if (country !== undefined) user.country = country;
-    if (city !== undefined) user.city = city;
-    if (postalCode !== undefined) user.postalCode = postalCode;
-    if (language !== undefined) user.language = language;
-    if (theme !== undefined) user.theme = theme;
+    if (typeof avatar === 'string') user.avatar = avatar.slice(0, 500000); // a small data-URL image is allowed
+    if (text(firstName, 80) !== undefined) user.firstName = text(firstName, 80) as string;
+    if (text(lastName, 80) !== undefined) user.lastName = text(lastName, 80) as string;
+    if (typeof dateOfBirth === 'string' || dateOfBirth instanceof Date) user.dateOfBirth = dateOfBirth as any;
+    if (text(phoneNumber, 40) !== undefined) user.phoneNumber = text(phoneNumber, 40) as string;
+    if (text(country, 80) !== undefined) user.country = text(country, 80) as string;
+    if (text(city, 80) !== undefined) user.city = text(city, 80) as string;
+    if (text(postalCode, 20) !== undefined) user.postalCode = text(postalCode, 20) as string;
+    if (text(language, 40) !== undefined) user.language = text(language, 40) as string;
+    if (text(theme, 20) !== undefined) user.theme = text(theme, 20) as string;
     // `plan` and `userRole` are deliberately NOT editable here: plans change only via verified
     // Stripe payments, and roles are never self-assignable.
     if (onboardingCompleted === true) user.onboardingCompleted = true;
@@ -372,7 +416,7 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
     await user.save();
     res.json({
       success: true,
-      token: generateToken((user._id as unknown) as string), // this device stays signed in
+      token: generateToken((user._id as unknown) as string, user.userRole), // this device stays signed in
       message: 'Password updated. Other devices have been signed out.',
     });
   } catch (error) {
@@ -509,7 +553,7 @@ export const guestLogin = async (_req: Request, res: Response): Promise<void> =>
 
     res.status(201).json({
       success: true,
-      token: generateToken((user._id as unknown) as string),
+      token: generateToken((user._id as unknown) as string, user.userRole),
       user: {
         _id: user._id,
         name: user.name,

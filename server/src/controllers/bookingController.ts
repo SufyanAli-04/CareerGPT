@@ -9,6 +9,12 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
     const { name, email, company, businessSize, challenges, date, timeSlot } = req.body;
     const sessionType = SESSION_TYPES.includes(req.body.sessionType) ? req.body.sessionType : 'Career Guidance';
 
+    // Plain text only, with sane sizes: an object or a huge string here would otherwise reach the database.
+    const plain = (v: unknown, max: number) => v === undefined || v === null || v === '' || (typeof v === 'string' && v.length <= max);
+    if (typeof name !== 'string' || !plain(name, 120) || !plain(company, 160) || !plain(businessSize, 60) || !plain(challenges, 2000)) {
+      res.status(400).json({ success: false, message: 'Please check the details you entered and try again.' });
+      return;
+    }
     if (!name || !email || !date || !timeSlot) {
       res.status(400).json({ success: false, message: 'Please fill in Name, Email, Date and Time Slot.' });
       return;

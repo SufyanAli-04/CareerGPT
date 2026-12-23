@@ -59,10 +59,11 @@ export const getNotes = async (req: AuthRequest, res: Response): Promise<void> =
   try {
     const { search, category } = req.query;
     const query: any = { user: req.user!._id };
-    if (search) {
-      query.$text = { $search: search as string };
+    // Query-string values must be plain text (?category[$ne]=x would otherwise arrive as an object).
+    if (typeof search === 'string' && search) {
+      query.$text = { $search: search };
     }
-    if (category) {
+    if (typeof category === 'string' && category) {
       query.category = category;
     }
     const notes = await Notes.find(query).sort({ updatedAt: -1 });
@@ -95,8 +96,12 @@ export const getNoteById = async (req: AuthRequest, res: Response): Promise<void
 // @access  Protected
 export const updateNote = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { title, content, tags, category } = req.body;
     const noteId = req.params.id;
+    // Only plain text and a list of text tags are accepted. Everything else in the body is ignored.
+    const title = typeof req.body.title === 'string' ? req.body.title.slice(0, 300) : undefined;
+    const content = typeof req.body.content === 'string' ? req.body.content.slice(0, 50000) : undefined;
+    const tags = Array.isArray(req.body.tags) ? req.body.tags.filter((t: unknown) => typeof t === 'string').slice(0, 20).map((t: string) => t.slice(0, 40)) : undefined;
+    const category = typeof req.body.category === 'string' ? req.body.category.slice(0, 80) : undefined;
 
     const note = await Notes.findOne({ _id: noteId, user: req.user!._id });
     if (!note) {
@@ -104,7 +109,13 @@ export const updateNote = async (req: AuthRequest, res: Response): Promise<void>
       return;
     }
 
-    let updatedFields: any = { ...req.body };
+    // Allow-list, not a copy of the request body: otherwise a user could also send `user` (moving the note into
+    // someone else's account), timestamps, or Mongo operators such as $set.
+    const updatedFields: any = {};
+    if (title !== undefined) updatedFields.title = title.trim();
+    if (content !== undefined) updatedFields.content = content.trim();
+    if (tags !== undefined) updatedFields.tags = tags;
+    if (category !== undefined) updatedFields.category = category;
 
     // If title or content changed, re-validate and update summary/tags/category automatically
     if ((title && title.trim() !== note.title) || (content && content.trim() !== note.content)) {
@@ -191,7 +202,11 @@ export const analyzeNote = async (req: AuthRequest, res: Response): Promise<void
 // @access  Protected
 export const deleteNote = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    await Notes.findOneAndDelete({ _id: req.params.id, user: req.user!._id });
+    const deleted = await Notes.findOneAndDelete({ _id: req.params.id, user: req.user!._id });
+    if (!deleted) {
+      res.status(404).json({ message: 'Note not found' });
+      return;
+    }
     res.json({ success: true, message: 'Note deleted' });
   } catch (error) {
     console.error('Delete note failed:', error);

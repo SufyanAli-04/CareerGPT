@@ -33,7 +33,7 @@ export const sendMessage = async (req: AuthRequest, res: Response): Promise<void
     const context = await getUserContext(userId);
 
     // Load or create chat session
-    let chat = chatId
+    let chat = typeof chatId === 'string' && chatId
       ? await Chat.findOne({ _id: chatId, user: userId })
       : null;
 
@@ -112,7 +112,11 @@ export const toggleSaveSession = async (req: AuthRequest, res: Response): Promis
 // ─── DELETE /api/chatbot/session/:id ──────────────────────────────────────────
 export const deleteSession = async (req: AuthRequest, res: Response): Promise<void> => {
   const userId = req.user!._id.toString();
-  await Chat.findOneAndDelete({ _id: req.params.id, user: userId });
+  const deleted = await Chat.findOneAndDelete({ _id: req.params.id, user: userId });
+  if (!deleted) {
+    res.status(404).json({ success: false, message: 'Chat session not found' });
+    return;
+  }
   res.json({ success: true, message: 'Session deleted' });
 };
 

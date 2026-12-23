@@ -145,7 +145,11 @@ export const getInterviewById = async (req: AuthRequest, res: Response): Promise
 // @access  Protected
 export const deleteInterview = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    await Interview.findOneAndDelete({ _id: req.params.id, user: req.user!._id });
+    const deleted = await Interview.findOneAndDelete({ _id: req.params.id, user: req.user!._id });
+    if (!deleted) {
+      res.status(404).json({ message: 'Interview not found' });
+      return;
+    }
     res.json({ success: true, message: 'Interview deleted' });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });

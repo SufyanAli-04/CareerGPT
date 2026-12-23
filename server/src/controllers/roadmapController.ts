@@ -250,7 +250,11 @@ export const updateTaskProgress = async (req: AuthRequest, res: Response): Promi
 // @access  Protected
 export const deleteRoadmap = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    await Roadmap.findOneAndDelete({ _id: req.params.id, user: req.user!._id });
+    const deleted = await Roadmap.findOneAndDelete({ _id: req.params.id, user: req.user!._id });
+    if (!deleted) {
+      res.status(404).json({ message: 'Roadmap not found' });
+      return;
+    }
     res.json({ success: true, message: 'Roadmap deleted' });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
