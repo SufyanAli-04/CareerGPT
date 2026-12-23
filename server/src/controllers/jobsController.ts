@@ -268,11 +268,12 @@ export const matchJobs = async (req: AuthRequest, res: Response): Promise<void> 
 			experience: unknown;
 		};
 
-		const parsedSkills = parseSkillsInput(skills);
-		const parsedTargetRole = String(targetRole || '').trim();
-		const parsedExperience = Number(experience);
+		// Bounded input: at most 50 skills, a short role, and a believable number of years.
+		const parsedSkills = parseSkillsInput(skills).slice(0, 50).map((s) => String(s).slice(0, 60));
+		const parsedTargetRole = typeof targetRole === 'string' ? targetRole.trim().slice(0, 100) : '';
+		const parsedExperience = typeof experience === 'number' || typeof experience === 'string' ? Number(experience) : NaN;
 
-		if (!parsedSkills.length || !parsedTargetRole || Number.isNaN(parsedExperience) || parsedExperience < 0) {
+		if (!parsedSkills.length || !parsedTargetRole || Number.isNaN(parsedExperience) || parsedExperience < 0 || parsedExperience > 60) {
 			res.status(400).json({
 				success: false,
 				message: 'skills, targetRole, and a valid non-negative experience are required.',

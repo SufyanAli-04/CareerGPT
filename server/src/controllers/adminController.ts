@@ -313,7 +313,15 @@ export const getFeatureUsage = async (req: AuthRequest, res: Response): Promise<
 // ─── 4. Users Management ──────────────────────────────────────────────────────
 export const getUsers = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { search = '', page = '1', limit = '8', role = '', status = '', plan = '', sort = 'newest' } = req.query as Record<string, string>;
+    // Query values must be single text values (?search[]=x or ?search[a]=x would otherwise arrive as arrays or objects).
+    const qs = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
+    const search = qs(req.query.search).slice(0, 100);
+    const page = qs(req.query.page, '1');
+    const limit = qs(req.query.limit, '8');
+    const role = qs(req.query.role);
+    const status = qs(req.query.status);
+    const plan = qs(req.query.plan);
+    const sort = qs(req.query.sort, 'newest');
     const pageNum = Math.max(1, parseInt(page) || 1);
     const limitNum = Math.min(50, Math.max(1, parseInt(limit) || 8));
 
@@ -419,7 +427,12 @@ export const deleteUser = async (req: AuthRequest, res: Response): Promise<void>
 // ─── 5. Job Listings Management (CRUD Self-Job DB) ─────────────────────────────
 export const getJobListings = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { search = '', page = '1', limit = '8', category = '', status = '' } = req.query as Record<string, string>;
+    const qs = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
+    const search = qs(req.query.search).slice(0, 100);
+    const page = qs(req.query.page, '1');
+    const limit = qs(req.query.limit, '8');
+    const category = qs(req.query.category);
+    const status = qs(req.query.status);
     const pageNum = Math.max(1, parseInt(page) || 1);
     const limitNum = Math.min(50, Math.max(1, parseInt(limit) || 8));
 

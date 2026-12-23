@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import protect, { admin } from '../middleware/authMiddleware';
+import { rejectBadId } from '../utils/validate';
 import {
   getDashboardStats,
   getGrowthAnalytics,
@@ -19,6 +20,7 @@ import {
 } from '../controllers/adminController';
 
 const router = Router();
+router.param('id', rejectBadId); // a malformed id is a clean 404, never a database error
 
 // Apply auth protection & admin role check globally to all admin routes
 router.use(protect);

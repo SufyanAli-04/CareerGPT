@@ -10,8 +10,10 @@ import {
 } from '../controllers/chatbotController';
 import protect from '../middleware/authMiddleware';
 import { enforceQuota } from '../middleware/quota';
+import { rejectBadId } from '../utils/validate';
 
 const router = Router();
+router.param('id', rejectBadId); // a malformed id is a clean 404, never a database error
 router.use(protect);
 
 router.post('/message', enforceQuota('chatMessages'), sendMessage);

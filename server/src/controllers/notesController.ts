@@ -2,15 +2,17 @@ import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
 import Notes from '../models/Notes';
 import { analyzeNoteContent } from '../services/aiService';
+import { text } from '../utils/validate';
 
 // @desc    Create new note with AI analysis and validation
 // @route   POST /api/notes
 // @access  Protected
 export const createNote = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { title, content } = req.body;
-    if (!title || !title.trim() || !content || !content.trim()) {
-      res.status(400).json({ message: 'Title and content cannot be empty' });
+    const title = text(req.body.title, 300, 1);
+    const content = text(req.body.content, 50000, 1);
+    if (!title || !content) {
+      res.status(400).json({ message: 'Title (up to 300 characters) and content (up to 50,000 characters) are required.' });
       return;
     }
 
@@ -170,9 +172,10 @@ export const updateNote = async (req: AuthRequest, res: Response): Promise<void>
 // @access  Protected
 export const analyzeNote = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { title, content } = req.body;
-    if (!title || !title.trim() || !content || !content.trim()) {
-      res.status(400).json({ message: 'Title and content are required' });
+    const title = text(req.body.title, 300, 1);
+    const content = text(req.body.content, 50000, 1);
+    if (!title || !content) {
+      res.status(400).json({ message: 'Title (up to 300 characters) and content (up to 50,000 characters) are required.' });
       return;
     }
 

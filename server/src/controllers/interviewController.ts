@@ -2,16 +2,19 @@ import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
 import Interview from '../models/Interview';
 import { generateInterviewQuestions, evaluateInterviewAnswer } from '../services/aiService';
+import { int, oneOf, text } from '../utils/validate';
 
 // @desc    Generate interview questions
 // @route   POST /api/interview/generate
 // @access  Protected
 export const generateQuestions = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { role, type, difficulty } = req.body;
+    const role = text(req.body.role, 100, 1);
+    const type = oneOf(req.body.type, ['HR', 'Technical', 'Behavioral'] as const);
+    const difficulty = oneOf(req.body.difficulty, ['Easy', 'Medium', 'Hard'] as const);
 
     if (!role || !type || !difficulty) {
-      res.status(400).json({ message: 'role, type, and difficulty are required' });
+      res.status(400).json({ message: 'A role, a type (HR, Technical or Behavioral) and a difficulty (Easy, Medium or Hard) are required.' });
       return;
     }
 
@@ -49,7 +52,12 @@ export const generateQuestions = async (req: AuthRequest, res: Response): Promis
 // @access  Protected
 export const evaluateAnswer = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { questionIndex, userAnswer } = req.body;
+    const questionIndex = int(req.body.questionIndex, 0, 99);
+    const userAnswer = text(req.body.userAnswer, 5000, 1);
+    if (questionIndex === undefined || !userAnswer) {
+      res.status(400).json({ message: 'A question number and an answer of up to 5,000 characters are required.' });
+      return;
+    }
     const interview = await Interview.findOne({ _id: req.params.id, user: req.user!._id });
 
     if (!interview) {

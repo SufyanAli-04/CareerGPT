@@ -4,6 +4,7 @@ import { chatWithCareerMentor, callOpenRouter } from '../services/aiService';
 import Chat from '../models/Chat';
 import Resume from '../models/Resume';
 import Job from '../models/Job';
+import { text } from '../utils/validate';
 
 // ─── Helper: Fetch user context (resume skills + job matches) ──────────────────
 const getUserContext = async (userId: string) => {
@@ -21,11 +22,12 @@ const getUserContext = async (userId: string) => {
 // ─── POST /api/chatbot/message ─────────────────────────────────────────────────
 export const sendMessage = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { message, chatId } = req.body as { message: string; chatId?: string };
+    const { chatId } = req.body as { chatId?: string };
+    const message = text(req.body.message, 4000, 1);
     const userId = req.user!._id.toString();
 
-    if (!message || !message.trim()) {
-      res.status(400).json({ success: false, message: 'Message is required' });
+    if (!message) {
+      res.status(400).json({ success: false, message: 'A message of up to 4,000 characters is required' });
       return;
     }
 
@@ -134,9 +136,9 @@ export const clearHistory = clearAllSessions;
 // ─── POST /api/chatbot/enhance-prompt ──────────────────────────────────────────
 export const enhancePrompt = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { prompt } = req.body as { prompt: string };
-    if (!prompt || !prompt.trim()) {
-      res.status(400).json({ success: false, message: 'Prompt is required' });
+    const prompt = text(req.body.prompt, 2000, 1);
+    if (!prompt) {
+      res.status(400).json({ success: false, message: 'A prompt of up to 2,000 characters is required' });
       return;
     }
 

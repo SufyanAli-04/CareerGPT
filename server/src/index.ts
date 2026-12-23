@@ -35,37 +35,50 @@ app.use(async (req, res, next) => {
     res.status(503).json({
       success: false,
       message: 'Database is temporarily unavailable. Please try again in a moment.',
-      ...(env.NODE_ENV !== 'production' || process.env.DB_DEBUG ? { detail: err.message } : {}),
+      ...(env.NODE_ENV !== 'production' ? { detail: err.message } : {}),
     });
   }
 });
 
 // ─── Middleware ────────────────────────────────────────────────────────────────
+// CORS: only the frontend(s) listed in CLIENT_URL may call this API from a browser. The old rule answered "yes" to every
+// origin (and to every *.vercel.app site), so any web page could make a visitor's browser talk to the API.
+// Local development ports are allowed only outside production.
 const allowedOrigins = env.CLIENT_URL
-  ? env.CLIENT_URL.split(',').map((url) => url.trim().replace(/\/$/, ''))
-  : ['http://localhost:5173'];
+  ? env.CLIENT_URL.split(',').map((url) => url.trim().replace(/\/$/, '')).filter(Boolean)
+  : [];
+const isLocalOrigin = (o: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+if (env.NODE_ENV === 'production' && !allowedOrigins.some((o) => o.startsWith('https://'))) {
+  console.warn('⚠️  CLIENT_URL is not set to your https frontend URL, so browsers on your site will be blocked by CORS.');
+}
 
+app.disable('x-powered-by'); // do not advertise the framework
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      const cleanOrigin = origin.replace(/\/$/, '');
-      if (
-        allowedOrigins.includes(cleanOrigin) ||
-        cleanOrigin.endsWith('.vercel.app') ||
-        env.NODE_ENV === 'development'
-      ) {
-        return callback(null, true);
-      }
-      return callback(null, true);
+      if (!origin) return callback(null, true); // not a browser (curl, server-to-server, Stripe): CORS does not apply
+      const clean = origin.replace(/\/$/, '');
+      if (allowedOrigins.includes(clean) || (env.NODE_ENV !== 'production' && isLocalOrigin(clean))) return callback(null, true);
+      return callback(null, false); // no CORS headers, so the browser refuses to read the response
     },
-    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    credentials: false, // the app sends a Bearer token, not cookies
+    maxAge: 600,
   })
 );
 // Stripe needs the exact raw bytes to verify its signature, so this goes BEFORE express.json().
-app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhook);
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
+app.post('/api/stripe/webhook', express.raw({ type: 'application/json', limit: '256kb' }), stripeWebhook);
+// Request size limits. The profile picture arrives as a data URL (up to 2 MB image), so only that route gets a bigger limit.
+// A parser that already read the body is skipped by the next one, so this must come first.
+app.put('/api/auth/profile', express.json({ limit: '3mb' }));
+app.use(express.json({ limit: '256kb' }));
+app.use(express.urlencoded({ extended: false, limit: '32kb' }));
+// Express 5 leaves req.body undefined when a request has no (or a non-JSON) body. Give handlers an empty object so they answer 400, not 500.
+app.use((req, _res, next) => {
+  if (req.body === undefined) req.body = {};
+  next();
+});
 if (env.NODE_ENV === 'development') app.use(morgan('dev'));
 
 // ─── Root Route ───────────────────────────────────────────────────────────────
@@ -93,7 +106,8 @@ app.get('/api/health', async (_req, res) => {
     await connectDB();
     dbStatus = 'Connected';
   } catch (e: any) {
-    dbStatus = `Connection Error: ${e.message}`;
+    console.error('Health check: database error:', e.message);
+    dbStatus = 'Unavailable'; // the reason goes to the server log, not to anyone who opens this URL
   }
   res.json({ status: 'OK', message: 'CareerGPT API is running 🚀', database: dbStatus });
 });

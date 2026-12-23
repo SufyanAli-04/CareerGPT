@@ -3,8 +3,10 @@ import { uploadResume, getResumes, getResumeById, matchJob, deleteResume, update
 import protect from '../middleware/authMiddleware';
 import upload from '../middleware/uploadMiddleware';
 import { enforceQuota } from '../middleware/quota';
+import { rejectBadId } from '../utils/validate';
 
 const router = Router();
+router.param('id', rejectBadId); // a malformed id is a clean 404, never a database error
 
 router.use(protect); // All resume routes are protected
 

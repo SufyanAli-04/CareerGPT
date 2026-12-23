@@ -3,6 +3,7 @@ import Stripe from 'stripe';
 import { env } from '../config/env';
 import User, { IUser } from '../models/User';
 import Payment from '../models/Payment';
+import { publicUser } from '../utils/publicUser';
 import { PLANS, PlanId, normalizePlan, stripePriceEnv, planFromStripePrice } from '../config/plans';
 
 const isDummyKey = !env.STRIPE_SECRET_KEY;
@@ -77,29 +78,6 @@ export const reconcileUserPayments = async (users: IUser[]): Promise<void> => {
 };
 
 
-const publicUser = (u: IUser) => ({
-  _id: u._id,
-  name: u.name,
-  email: u.email,
-  avatar: u.avatar,
-  currentRole: u.currentRole,
-  targetRole: u.targetRole,
-  experienceLevel: u.experienceLevel,
-  goals: u.goals,
-  firstName: u.firstName,
-  lastName: u.lastName,
-  dateOfBirth: u.dateOfBirth,
-  phoneNumber: u.phoneNumber,
-  userRole: u.userRole,
-  country: u.country,
-  city: u.city,
-  postalCode: u.postalCode,
-  language: u.language,
-  theme: u.theme,
-  plan: u.plan,
-  onboardingCompleted: u.onboardingCompleted,
-  planRenewsAt: u.planRenewsAt,
-});
 
 const periodEndOf = (sub: any): Date | undefined => {
   const ts = sub?.current_period_end ?? sub?.items?.data?.[0]?.current_period_end;
@@ -207,7 +185,8 @@ export const createCheckoutSession = async (req: Request, res: Response): Promis
     res.json({ success: true, url: session.url });
   } catch (error: any) {
     console.error('Stripe Session Error:', error);
-    res.status(500).json({ message: 'Failed to create checkout session.', error: error.message });
+    console.error('Failed to create checkout session.', error); // the detail stays in the server log
+    res.status(500).json({ message: 'Failed to create checkout session.' });
   }
 };
 
@@ -216,7 +195,7 @@ export const createCheckoutSession = async (req: Request, res: Response): Promis
 // @access  Protected
 export const verifyCheckoutSession = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { sessionId } = req.body;
+    const sessionId = typeof req.body.sessionId === 'string' && req.body.sessionId.length <= 200 ? req.body.sessionId : '';
     if (!sessionId) {
       res.status(400).json({ message: 'Session ID is required.' });
       return;
@@ -253,7 +232,8 @@ export const verifyCheckoutSession = async (req: Request, res: Response): Promis
     res.json({ success: true, user: publicUser(user) });
   } catch (error: any) {
     console.error('Stripe Verification Error:', error);
-    res.status(500).json({ message: 'Failed to verify session.', error: error.message });
+    console.error('Failed to verify session.', error); // the detail stays in the server log
+    res.status(500).json({ message: 'Failed to verify session.' });
   }
 };
 
@@ -283,7 +263,8 @@ export const createPortalSession = async (req: Request, res: Response): Promise<
     res.json({ success: true, url: portal.url });
   } catch (error: any) {
     console.error('Stripe Portal Error:', error);
-    res.status(500).json({ message: 'Could not open the billing portal.', error: error.message });
+    console.error('Could not open the billing portal.', error); // the detail stays in the server log
+    res.status(500).json({ message: 'Could not open the billing portal.' });
   }
 };
 

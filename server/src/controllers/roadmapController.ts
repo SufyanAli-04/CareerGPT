@@ -3,17 +3,16 @@ import { AuthRequest } from '../middleware/authMiddleware';
 import Roadmap from '../models/Roadmap';
 import Resume from '../models/Resume';
 import { generateCareerRoadmap } from '../services/aiService';
+import { int, text } from '../utils/validate';
 
 // @desc    Generate personalized career roadmap
 // @route   POST /api/roadmap/generate
 // @access  Protected
 export const generateRoadmap = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { targetRole, timeframe, skillLevel } = req.body as { 
-      targetRole: string; 
-      timeframe: string; 
-      skillLevel: string; 
-    };
+    const targetRole = text(req.body.targetRole, 100, 1);
+    const timeframe = text(req.body.timeframe, 60, 1);
+    const skillLevel = text(req.body.skillLevel, 60, 1);
 
     if (!targetRole || !timeframe || !skillLevel) {
       res.status(400).json({ message: 'targetRole, timeframe, and skillLevel are required' });
@@ -116,7 +115,8 @@ export const generateRoadmap = async (req: AuthRequest, res: Response): Promise<
       }
     } catch (parseErr) {
       console.error('Failed to parse AI Roadmap:', rawRoadmap);
-      res.status(500).json({ message: 'AI failed to generate a structured roadmap. Please try again.', error: String(parseErr) });
+      console.error('AI failed to generate a structured roadmap. Please try again.', parseErr); // the detail stays in the server log
+      res.status(500).json({ message: 'AI failed to generate a structured roadmap. Please try again.' });
       return;
     }
 
@@ -139,7 +139,8 @@ export const generateRoadmap = async (req: AuthRequest, res: Response): Promise<
     res.status(201).json({ success: true, roadmap });
   } catch (error) {
     console.error('Generate Roadmap Error:', error);
-    res.status(500).json({ message: 'Failed to generate roadmap', error: String(error) });
+    console.error('Failed to generate roadmap', error); // the detail stays in the server log
+    res.status(500).json({ message: 'Failed to generate roadmap' });
   }
 };
 
@@ -177,7 +178,11 @@ export const getRoadmapById = async (req: AuthRequest, res: Response): Promise<v
 export const updateStepProgress = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id, stepIndex } = req.params as { id: string; stepIndex: string };
-    const { completed } = req.body as { completed: boolean };
+    const completed = req.body.completed;
+    if (typeof completed !== 'boolean') {
+      res.status(400).json({ message: '"completed" must be true or false.' });
+      return;
+    }
 
     const roadmap = await Roadmap.findOne({ _id: id, user: req.user!._id });
     if (!roadmap) {
@@ -197,7 +202,8 @@ export const updateStepProgress = async (req: AuthRequest, res: Response): Promi
     await roadmap.save();
     res.json({ success: true, roadmap });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: String(error) });
+    console.error('Server error', error); // the detail stays in the server log
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -207,7 +213,11 @@ export const updateStepProgress = async (req: AuthRequest, res: Response): Promi
 export const updateTaskProgress = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id, stepIndex, taskIndex } = req.params as { id: string; stepIndex: string; taskIndex: string };
-    const { completed } = req.body as { completed: boolean };
+    const completed = req.body.completed;
+    if (typeof completed !== 'boolean') {
+      res.status(400).json({ message: '"completed" must be true or false.' });
+      return;
+    }
 
     const roadmap = await Roadmap.findOne({ _id: id, user: req.user!._id });
     if (!roadmap) {
@@ -241,7 +251,8 @@ export const updateTaskProgress = async (req: AuthRequest, res: Response): Promi
     await roadmap.save();
     res.json({ success: true, roadmap });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: String(error) });
+    console.error('Server error', error); // the detail stays in the server log
+    res.status(500).json({ message: 'Server error' });
   }
 };
 

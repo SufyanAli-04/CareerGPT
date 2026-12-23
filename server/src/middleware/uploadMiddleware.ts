@@ -16,13 +16,14 @@ const fileFilter = (_req: Express.Request, file: Express.Multer.File, cb: multer
   if (extname && mimetype) {
     cb(null, true);
   } else {
-    cb(new Error('Only PDF, DOC, and DOCX files are allowed'));
+    // A 400 for the client, not a 500: choosing the wrong file type is not a server fault.
+    cb(Object.assign(new Error('Only PDF, DOC, and DOCX files are allowed'), { statusCode: 400 }));
   }
 };
 
 const upload = multer({
   storage,
-  limits: { fileSize: 1 * 1024 * 1024 }, // 1MB limit
+  limits: { fileSize: 1 * 1024 * 1024, files: 1, fields: 10, fieldSize: 20 * 1024 }, // 1MB, one file, few small fields
   fileFilter,
 });
 

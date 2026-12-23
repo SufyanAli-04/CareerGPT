@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { AuthRequest } from '../middleware/authMiddleware';
 import Resume from '../models/Resume';
 import { analyzeResume, matchJobsToResume, validateResumeAI, parseResumeStructure } from '../services/aiService';
+import { stringList, text } from '../utils/validate';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const pdfParse = require('pdf-parse') as (buffer: Buffer) => Promise<{ text: string }>;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -15,6 +16,17 @@ export const uploadResume = async (req: AuthRequest, res: Response): Promise<voi
   try {
     if (!req.file) {
       res.status(400).json({ message: 'No file uploaded' });
+      return;
+    }
+
+    // The file name and type come from the browser, so check the file's own first bytes as well: a renamed
+    // executable or script must not reach the PDF/Word parsers.
+    const head = req.file.buffer.subarray(0, 1024);
+    const isPdf = head.includes('%PDF-');
+    const isZip = head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04; // .docx
+    const isOleDoc = head[0] === 0xd0 && head[1] === 0xcf && head[2] === 0x11 && head[3] === 0xe0; // old .doc
+    if (!isPdf && !isZip && !isOleDoc) {
+      res.status(400).json({ message: 'That file is not a valid PDF or Word document.' });
       return;
     }
 
@@ -264,7 +276,8 @@ export const uploadResume = async (req: AuthRequest, res: Response): Promise<voi
     res.status(201).json({ success: true, resume });
   } catch (error: any) {
     console.error('Resume upload error:', error);
-    res.status(500).json({ message: 'Resume analysis failed', error: String(error) });
+    console.error('Resume analysis failed', error); // the detail stays in the server log
+    res.status(500).json({ message: 'Resume analysis failed' });
   }
 };
 
@@ -303,7 +316,13 @@ export const getResumeById = async (req: AuthRequest, res: Response): Promise<vo
 // @access  Protected
 export const matchJob = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { jobTitle, company, jobDescription } = req.body;
+    const jobTitle = text(req.body.jobTitle, 200) ?? '';
+    const company = text(req.body.company, 200) ?? '';
+    const jobDescription = text(req.body.jobDescription, 10000, 1);
+    if (!jobDescription) {
+      res.status(400).json({ message: 'A job description of up to 10,000 characters is required.' });
+      return;
+    }
     const resume = await Resume.findOne({ _id: req.params.id, user: req.user!._id });
 
     if (!resume) {
@@ -359,9 +378,9 @@ export const deleteResume = async (req: AuthRequest, res: Response): Promise<voi
 // @access  Protected
 export const updateResumeSkills = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { skills } = req.body;
-    if (!Array.isArray(skills)) {
-      res.status(400).json({ message: 'Skills must be an array of strings' });
+    const skills = stringList(req.body.skills, 60, 60);
+    if (!skills) {
+      res.status(400).json({ message: 'Skills must be a list of short text values' });
       return;
     }
 
@@ -385,11 +404,12 @@ export const updateResumeSkills = async (req: AuthRequest, res: Response): Promi
       };
     }
 
-    resume.aiAnalysis.skills = skills.map((s) => String(s).trim()).filter(Boolean);
+    resume.aiAnalysis.skills = skills;
     await resume.save();
 
     res.json({ success: true, resume });
   } catch (error: any) {
-    res.status(500).json({ message: 'Failed to update resume skills', error: error.message });
+    console.error('Failed to update resume skills', error); // the detail stays in the server log
+    res.status(500).json({ message: 'Failed to update resume skills' });
   }
 };

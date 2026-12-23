@@ -12,6 +12,8 @@ import Roadmap from '../models/Roadmap';
 import { env } from '../config/env';
 import { emailEnabled, sendPasswordResetEmail } from '../services/emailService';
 import { clientIp } from '../middleware/rateLimit';
+import { publicUser } from '../utils/publicUser';
+import { email as cleanEmail, text } from '../utils/validate';
 import { clearFailures, countHit, lockedFor, recordFailure } from '../services/attemptLimiter';
 
 // Brute-force limits. 5 wrong passwords lock that email for 15 minutes; 30 wrong passwords from one IP lock that IP.
@@ -64,12 +66,16 @@ const sendAuthError = (res: Response, error: unknown, label: string): void => {
 // @access  Public
 export const register = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, password, userRole } = req.body;
-    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-
     // Only plain text is accepted. An object here (e.g. {"$ne": null}) would otherwise become a database query.
-    if (typeof name !== 'string' || typeof password !== 'string' || !name.trim() || !email || !password) {
-      res.status(400).json({ message: 'Please provide all required fields' });
+    const name = text(req.body.name, 100, 1);
+    const email = cleanEmail(req.body.email);
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+    if (!name || !email || !password) {
+      res.status(400).json({ message: 'Please provide a name, a valid email and a password.' });
+      return;
+    }
+    if (password.length < 8 || password.length > 128) {
+      res.status(400).json({ message: 'Password must be between 8 and 128 characters.' });
       return;
     }
 
@@ -86,7 +92,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const nameParts = name.trim().split(/\s+/);
+    const nameParts = name.split(/\s+/);
     let firstName = '';
     let lastName = '';
     if (nameParts.length === 1) {
@@ -102,36 +108,16 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       password,
       firstName,
       lastName,
-      // Only ordinary and guest accounts can be self-registered; Admin is never accepted from the client.
-      userRole: userRole === 'Guest' ? 'Guest' : 'User',
-      onboardingCompleted: userRole === 'Guest' ? undefined : false,
+      // Sign-up always creates an ordinary account. The role is never taken from the request (guests use /auth/guest).
+      userRole: 'User',
+      onboardingCompleted: false,
       lastLoginAt: new Date(),
     });
 
     res.status(201).json({
       success: true,
       token: generateToken((user._id as unknown) as string, user.userRole),
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar,
-        currentRole: user.currentRole,
-        targetRole: user.targetRole,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        dateOfBirth: user.dateOfBirth,
-        phoneNumber: user.phoneNumber,
-        userRole: user.userRole,
-        country: user.country,
-        city: user.city,
-        postalCode: user.postalCode,
-        language: user.language,
-        theme: user.theme,
-        plan: user.plan,
-        onboardingCompleted: user.onboardingCompleted,
-        planRenewsAt: user.planRenewsAt,
-      },
+      user: publicUser(user),
     });
   } catch (error) {
     sendAuthError(res, error, 'Server error during registration');
@@ -145,10 +131,11 @@ export const login = async (req: Request, res: Response): Promise<void> => {
   try {
     const { password } = req.body;
     // Only plain text is accepted. An object here (e.g. {"$ne": null}) would otherwise become a database query.
-    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const email = cleanEmail(req.body.email);
 
-    if (!email || typeof password !== 'string' || !password) {
-      res.status(400).json({ message: 'Please provide email and password' });
+    // A password longer than 128 characters is never valid, so it is refused before any hashing work is done.
+    if (!email || typeof password !== 'string' || !password || password.length > 128) {
+      res.status(400).json({ message: 'Please provide a valid email and password' });
       return;
     }
 
@@ -200,27 +187,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       res.json({
         success: true,
         token: generateToken((adminUser._id as unknown) as string, 'Admin'),
-        user: {
-          _id: adminUser._id,
-          name: adminUser.name,
-          email: adminUser.email,
-          avatar: adminUser.avatar,
-          currentRole: adminUser.currentRole,
-          targetRole: adminUser.targetRole,
-          firstName: adminUser.firstName,
-          lastName: adminUser.lastName,
-          dateOfBirth: adminUser.dateOfBirth,
-          phoneNumber: adminUser.phoneNumber,
-          userRole: adminUser.userRole,
-          country: adminUser.country,
-          city: adminUser.city,
-          postalCode: adminUser.postalCode,
-          language: adminUser.language,
-          theme: adminUser.theme,
-          plan: adminUser.plan,
-          onboardingCompleted: adminUser.onboardingCompleted,
-          planRenewsAt: adminUser.planRenewsAt,
-        },
+        user: publicUser(adminUser),
       });
       return;
     }
@@ -243,27 +210,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     res.json({
       success: true,
       token: generateToken((user._id as unknown) as string, user.userRole),
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar,
-        currentRole: user.currentRole,
-        targetRole: user.targetRole,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        dateOfBirth: user.dateOfBirth,
-        phoneNumber: user.phoneNumber,
-        userRole: user.userRole,
-        country: user.country,
-        city: user.city,
-        postalCode: user.postalCode,
-        language: user.language,
-        theme: user.theme,
-        plan: user.plan,
-        onboardingCompleted: user.onboardingCompleted,
-        planRenewsAt: user.planRenewsAt,
-      },
+      user: publicUser(user),
     });
   } catch (error) {
     sendAuthError(res, error, 'Server error during login');
@@ -276,7 +223,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 export const getMe = async (req: Request, res: Response): Promise<void> => {
   try {
     const user = await User.findById((req as any).user._id).select('-password');
-    res.json({ success: true, user });
+    res.json({ success: true, user: user ? publicUser(user) : null });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
   }
@@ -319,7 +266,16 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
     if (text(targetRole) !== undefined) user.targetRole = text(targetRole) as string;
     if (typeof experienceLevel === 'string') user.experienceLevel = experienceLevel.slice(0, 60);
     if (Array.isArray(goals)) user.goals = goals.filter((g: unknown) => typeof g === 'string').slice(0, 8).map((g: string) => g.slice(0, 60));
-    if (typeof avatar === 'string') user.avatar = avatar.slice(0, 500000); // a small data-URL image is allowed
+    if (avatar !== undefined) {
+      // The profile picture is a small image sent as a data URL (the app allows up to 2 MB). Anything else is refused,
+      // not cut short, so a picture is never saved half-broken and arbitrary links or scripts cannot be stored here.
+      const ok = avatar === '' || (typeof avatar === 'string' && avatar.length <= 3_000_000 && /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar));
+      if (!ok) {
+        res.status(400).json({ message: 'Profile picture must be a PNG, JPG, GIF or WebP image under 2 MB.' });
+        return;
+      }
+      user.avatar = avatar;
+    }
     if (text(firstName, 80) !== undefined) user.firstName = text(firstName, 80) as string;
     if (text(lastName, 80) !== undefined) user.lastName = text(lastName, 80) as string;
     if (typeof dateOfBirth === 'string' || dateOfBirth instanceof Date) user.dateOfBirth = dateOfBirth as any;
@@ -336,29 +292,7 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
     const updatedUser = await user.save();
     res.json({
       success: true,
-      user: {
-        _id: updatedUser._id,
-        name: updatedUser.name,
-        email: updatedUser.email,
-        avatar: updatedUser.avatar,
-        currentRole: updatedUser.currentRole,
-        targetRole: updatedUser.targetRole,
-        experienceLevel: updatedUser.experienceLevel,
-        goals: updatedUser.goals,
-        firstName: updatedUser.firstName,
-        lastName: updatedUser.lastName,
-        dateOfBirth: updatedUser.dateOfBirth,
-        phoneNumber: updatedUser.phoneNumber,
-        userRole: updatedUser.userRole,
-        country: updatedUser.country,
-        city: updatedUser.city,
-        postalCode: updatedUser.postalCode,
-        language: updatedUser.language,
-        theme: updatedUser.theme,
-        plan: updatedUser.plan,
-        onboardingCompleted: updatedUser.onboardingCompleted,
-        planRenewsAt: updatedUser.planRenewsAt,
-      },
+      user: publicUser(updatedUser),
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
@@ -376,7 +310,7 @@ const nowToSecond = () => new Date(Math.floor(Date.now() / 1000) * 1000);
 export const changePassword = async (req: Request, res: Response): Promise<void> => {
   try {
     const { currentPassword, newPassword } = req.body ?? {};
-    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || !currentPassword || !newPassword) {
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || !currentPassword || !newPassword || currentPassword.length > 128) {
       res.status(400).json({ message: 'Enter your current password and a new password.' });
       return;
     }
@@ -494,12 +428,12 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
 export const resetPassword = async (req: Request, res: Response): Promise<void> => {
   try {
     const { token, password } = req.body;
-    if (typeof token !== 'string' || token.length < 20 || typeof password !== 'string') {
+    if (typeof token !== 'string' || token.length < 20 || token.length > 200 || typeof password !== 'string') {
       res.status(400).json({ message: 'This reset link is invalid or has expired.' });
       return;
     }
-    if (password.length < 8) {
-      res.status(400).json({ message: 'Password must be at least 8 characters.' });
+    if (password.length < 8 || password.length > 128) {
+      res.status(400).json({ message: 'Password must be between 8 and 128 characters.' });
       return;
     }
     const user = await User.findOne({
@@ -554,27 +488,7 @@ export const guestLogin = async (_req: Request, res: Response): Promise<void> =>
     res.status(201).json({
       success: true,
       token: generateToken((user._id as unknown) as string, user.userRole),
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar,
-        currentRole: user.currentRole,
-        targetRole: user.targetRole,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        dateOfBirth: user.dateOfBirth,
-        phoneNumber: user.phoneNumber,
-        userRole: user.userRole,
-        country: user.country,
-        city: user.city,
-        postalCode: user.postalCode,
-        language: user.language,
-        theme: user.theme,
-        plan: user.plan,
-        onboardingCompleted: user.onboardingCompleted,
-        planRenewsAt: user.planRenewsAt,
-      },
+      user: publicUser(user),
     });
   } catch (error) {
     sendAuthError(res, error, 'Could not start guest mode');
