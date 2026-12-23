@@ -137,7 +137,8 @@ export const uploadResume = async (req: AuthRequest, res: Response): Promise<voi
     } catch (err: any) {
       console.error('[Validation] AI parser failed:', err);
       res.status(400).json({
-        message: `Analysis failed: ${err.message || 'AI service is temporarily unavailable. Please try again.'}`,
+        // The provider's raw error stays in the server log (above); the user only sees a plain message.
+        message: 'The AI service is unavailable right now. Please try again in a moment.',
       });
       return;
     }
@@ -194,7 +195,8 @@ export const uploadResume = async (req: AuthRequest, res: Response): Promise<voi
     } catch (err: any) {
       console.error('[Validation] AI binary classification failed:', err);
       res.status(400).json({
-        message: `Analysis failed: ${err.message || 'AI service is temporarily unavailable. Please try again.'}`,
+        // The provider's raw error stays in the server log (above); the user only sees a plain message.
+        message: 'The AI service is unavailable right now. Please try again in a moment.',
       });
       return;
     }

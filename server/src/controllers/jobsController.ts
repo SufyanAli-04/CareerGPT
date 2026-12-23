@@ -380,7 +380,7 @@ export const matchJobs = async (req: AuthRequest, res: Response): Promise<void> 
 
 		res.json({ success: true, total: jobs.length, jobs });
 	} catch (error) {
-		const message = error instanceof Error ? error.message : 'Job matching failed.';
-		res.status(500).json({ success: false, message });
+		console.error('Job matching failed:', error); // the detail stays in the server log
+		res.status(500).json({ success: false, message: 'Job matching failed. Please try again in a moment.' });
 	}
 };
