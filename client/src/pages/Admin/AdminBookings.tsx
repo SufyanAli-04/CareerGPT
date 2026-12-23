@@ -98,10 +98,10 @@ const AdminBookings: React.FC = () => {
       <AdminHead title="Session Bookings" text="Career sessions users have requested. Approve pending requests, then mark sessions complete once they happen." />
 
       {loading && bookings.length === 0 && !error && (
-        <div className="card ad-table-card"><TableSkeleton /><div style={{ padding: '0 16px 14px' }}><StillLoading /></div></div>
+        <div className="card adm-table-card"><TableSkeleton /><div style={{ padding: '0 16px 14px' }}><StillLoading /></div></div>
       )}
       {error && bookings.length === 0 && (
-        <div className="card ad-table-card"><EmptyState icon="alert" title="Couldn't load bookings" text="The server didn't answer. Nothing was changed, so try again." action={<button type="button" className="btn" onClick={reload}>Retry</button>} /></div>
+        <div className="card adm-table-card"><EmptyState icon="alert" title="Couldn't load bookings" text="The server didn't answer. Nothing was changed, so try again." action={<button type="button" className="btn" onClick={reload}>Retry</button>} /></div>
       )}
 
       {!loading && !error && bookings.length === 0 && (
@@ -113,19 +113,19 @@ const AdminBookings: React.FC = () => {
 
       {bookings.length > 0 && (
         <>
-          <div className="ad-pill-row" role="group" aria-label="Filter bookings by status">
+          <div className="adm-pill-row" role="group" aria-label="Filter bookings by status">
             {FILTERS.map((f) => (
-              <button key={f} type="button" className="ad-fpill" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+              <button key={f} type="button" className="adm-fpill" aria-pressed={filter === f} onClick={() => setFilter(f)}>
                 {f}<span className="cnt">{counts[f]}</span>
               </button>
             ))}
           </div>
-          <div className="card ad-table-card" aria-busy={loading}>
+          <div className="card adm-table-card" aria-busy={loading}>
             {list.length === 0 ? (
               <EmptyState icon="calendar" title="No bookings with this status" text="Nothing here right now. Switch to another filter to see the rest of your bookings."
                 action={<button type="button" className="btn ghost" onClick={() => setFilter('All')}>Show all bookings</button>} />
             ) : (
-              <table className="ad-tbl" aria-label="Session bookings">
+              <table className="adm-tbl" aria-label="Session bookings">
                 <thead><tr><th>User</th><th>Session type</th><th>Date and time</th><th>Status</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
                 <tbody>
                   {list.map((b) => {
@@ -134,34 +134,34 @@ const AdminBookings: React.FC = () => {
                     return (
                       <tr key={b._id}>
                         <td className="cell-main">
-                          <div className="ad-cell-user">
-                            <span className="ad-avatar">{initials(b.name)}</span>
+                          <div className="adm-cell-user">
+                            <span className="adm-avatar">{initials(b.name)}</span>
                             <span><b>{b.name}</b><small>{b.email}</small></span>
                           </div>
                         </td>
                         <td data-label="Session type">
                           <span>{b.sessionType || 'Career Guidance'}</span>
                           {(b.businessSize || b.challenges) && (
-                            <div className="ad-note" title={b.challenges || ''}>{[b.businessSize, b.challenges?.split('\n')[0]].filter(Boolean).join(' · ').slice(0, 80)}</div>
+                            <div className="adm-note" title={b.challenges || ''}>{[b.businessSize, b.challenges?.split('\n')[0]].filter(Boolean).join(' · ').slice(0, 80)}</div>
                           )}
                         </td>
-                        <td data-label="Date and time" className="ad-muted"><span className="ad-nowrap">{dayLabel(b)}</span><span className="ad-when-time">{b.timeSlot} PKT</span></td>
+                        <td data-label="Date and time" className="adm-muted"><span className="adm-nowrap">{dayLabel(b)}</span><span className="adm-when-time">{b.timeSlot} PKT</span></td>
                         <td data-label="Status"><Pill tone={TONE[st]} dot>{st}</Pill></td>
                         <td data-label="Actions">
-                          <div className="ad-row-actions">
+                          <div className="adm-row-actions">
                             {b.status === 'pending' && (
                               <>
-                                <button type="button" className="ad-act teal" disabled={isBusy} onClick={() => act(b, () => adminService.approveBooking(b._id), `Session with ${b.name} approved.`)} title="Approve this session request"><AIcon name="check" size={15} />Approve</button>
-                                <button type="button" className="ad-act danger" disabled={isBusy} onClick={() => cancel(b)} title="Cancel this session"><AIcon name="x" size={15} />Cancel</button>
+                                <button type="button" className="adm-act teal" disabled={isBusy} onClick={() => act(b, () => adminService.approveBooking(b._id), `Session with ${b.name} approved.`)} title="Approve this session request"><AIcon name="check" size={15} />Approve</button>
+                                <button type="button" className="adm-act danger" disabled={isBusy} onClick={() => cancel(b)} title="Cancel this session"><AIcon name="x" size={15} />Cancel</button>
                               </>
                             )}
                             {(b.status === 'upcoming' || b.status === 'ongoing') && st !== 'Completed' && (
                               <>
-                                <button type="button" className="ad-act teal" disabled={isBusy} onClick={() => act(b, () => adminService.completeBooking(b._id), `Session with ${b.name} marked complete.`)} title="Mark this session as completed"><AIcon name="check" size={15} />Complete</button>
-                                <button type="button" className="ad-act danger" disabled={isBusy} onClick={() => cancel(b)} title="Cancel this session"><AIcon name="x" size={15} />Cancel</button>
+                                <button type="button" className="adm-act teal" disabled={isBusy} onClick={() => act(b, () => adminService.completeBooking(b._id), `Session with ${b.name} marked complete.`)} title="Mark this session as completed"><AIcon name="check" size={15} />Complete</button>
+                                <button type="button" className="adm-act danger" disabled={isBusy} onClick={() => cancel(b)} title="Cancel this session"><AIcon name="x" size={15} />Cancel</button>
                               </>
                             )}
-                            {(b.status === 'completed' || b.status === 'cancelled' || st === 'Completed') && <span className="ad-protected">No actions</span>}
+                            {(b.status === 'completed' || b.status === 'cancelled' || st === 'Completed') && <span className="adm-protected">No actions</span>}
                           </div>
                         </td>
                       </tr>

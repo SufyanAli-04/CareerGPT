@@ -58,7 +58,7 @@ export const formatDay = (iso: string): string =>
 /* ---------- pills ---------- */
 type Tone = 'teal' | 'amber' | 'green' | 'red' | 'grey';
 export const Pill: React.FC<{ tone: Tone; dot?: boolean; children: React.ReactNode }> = ({ tone, dot, children }) => (
-  <span className={`ad-pill ${tone}`}>{dot && <span className="ad-pdot" />}{children}</span>
+  <span className={`adm-pill ${tone}`}>{dot && <span className="adm-pdot" />}{children}</span>
 );
 
 export const PlanPill: React.FC<{ plan: string }> = ({ plan }) => {
@@ -73,15 +73,15 @@ export const AdminHead: React.FC<{ title: string; text: string; children?: React
       <h2>{title}</h2>
       <p>{text}</p>
     </div>
-    <div className="ad-spacer" />
+    <div className="adm-spacer" />
     {children}
   </div>
 );
 
 /* ---------- empty state ---------- */
 export const EmptyState: React.FC<{ icon: AIconName; title: string; text: string; action?: React.ReactNode }> = ({ icon, title, text, action }) => (
-  <div className="ad-empty">
-    <div className="ad-eic"><AIcon name={icon} size={26} /></div>
+  <div className="adm-empty">
+    <div className="adm-eic"><AIcon name={icon} size={26} /></div>
     <h3>{title}</h3>
     <p>{text}</p>
     {action}
@@ -97,11 +97,11 @@ export const Pager: React.FC<{ page: number; pages: number; pageSize: number; to
   const to = Math.min(page * pageSize, total);
   const nums = Array.from({ length: pages }, (_, i) => i + 1);
   return (
-    <div className="ad-pager">
-      <span className="ad-page-info">Showing <b>{from}–{to}</b> of <b>{total}</b> {noun}</span>
-      <span className="ad-spacer" />
-      <span className="ad-page-info">Page <b>{page}</b> of <b>{pages}</b></span>
-      <span className="ad-page-btns">
+    <div className="adm-pager">
+      <span className="adm-page-info">Showing <b>{from}–{to}</b> of <b>{total}</b> {noun}</span>
+      <span className="adm-spacer" />
+      <span className="adm-page-info">Page <b>{page}</b> of <b>{pages}</b></span>
+      <span className="adm-page-btns">
         <button type="button" disabled={page <= 1} aria-label="Previous page" onClick={() => onPage(page - 1)}>‹</button>
         {nums.map((n) => (
           <button type="button" key={n} aria-current={n === page ? 'page' : undefined} onClick={() => onPage(n)}>{n}</button>
@@ -116,10 +116,10 @@ export const Pager: React.FC<{ page: number; pages: number; pageSize: number; to
 export const TableSkeleton: React.FC<{ rows?: number }> = ({ rows = 5 }) => (
   <div aria-busy="true" aria-label="Loading">
     {Array.from({ length: rows }, (_, i) => (
-      <div className="ad-skel-row" key={i}>
-        <div className="skel ad-skel-av" />
-        <div className="ad-skel-lines"><div className="skel" style={{ width: '38%', height: 14 }} /><div className="skel" style={{ width: '55%', height: 12, marginTop: 8 }} /></div>
-        <div className="skel ad-skel-pill" />
+      <div className="adm-skel-row" key={i}>
+        <div className="skel adm-skel-av" />
+        <div className="adm-skel-lines"><div className="skel" style={{ width: '38%', height: 14 }} /><div className="skel" style={{ width: '55%', height: 12, marginTop: 8 }} /></div>
+        <div className="skel adm-skel-pill" />
       </div>
     ))}
   </div>
@@ -150,8 +150,8 @@ export const Modal: React.FC<ModalProps> = ({ open, onClose, labelledBy, wide, c
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="ad-modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={ref} className={`ad-modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
+    <div className="adm-modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={ref} className={`adm-modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
         {children}
       </div>
     </div>
@@ -161,13 +161,13 @@ export const Modal: React.FC<ModalProps> = ({ open, onClose, labelledBy, wide, c
 export const ModalHead: React.FC<{ id: string; title: string; text?: string; icon?: AIconName; danger?: boolean; onClose: () => void }> = ({
   id, title, text, icon, danger, onClose,
 }) => (
-  <div className="ad-modal-head">
-    {icon && <div className={`ad-mic${danger ? ' red' : ''}`}><AIcon name={icon} size={22} /></div>}
+  <div className="adm-modal-head">
+    {icon && <div className={`adm-mic${danger ? ' red' : ''}`}><AIcon name={icon} size={22} /></div>}
     <div>
       <h3 id={id}>{title}</h3>
       {text && <p>{text}</p>}
     </div>
-    <button type="button" className="ad-icon-btn ad-x" aria-label="Close dialog" onClick={onClose}><AIcon name="x" /></button>
+    <button type="button" className="adm-icon-btn adm-x" aria-label="Close dialog" onClick={onClose}><AIcon name="x" /></button>
   </div>
 );
 
@@ -181,13 +181,13 @@ export interface ConfirmState {
 }
 
 export const ConfirmDialog: React.FC<{ state: ConfirmState | null; busy: boolean; onClose: () => void; onConfirm: () => void }> = ({ state, busy, onClose, onConfirm }) => (
-  <Modal open={!!state} onClose={busy ? () => undefined : onClose} labelledBy="ad-confirm-title">
+  <Modal open={!!state} onClose={busy ? () => undefined : onClose} labelledBy="adm-confirm-title">
     {state && (
       <>
-        <ModalHead id="ad-confirm-title" title={state.title} text={state.text} icon={state.icon} danger={state.danger} onClose={onClose} />
-        <div className="ad-modal-foot">
+        <ModalHead id="adm-confirm-title" title={state.title} text={state.text} icon={state.icon} danger={state.danger} onClose={onClose} />
+        <div className="adm-modal-foot">
           <button type="button" className="btn ghost" onClick={onClose} disabled={busy} autoFocus>Cancel</button>
-          <button type="button" className={`btn${state.danger ? ' ad-danger' : ''}`} onClick={onConfirm} disabled={busy}>
+          <button type="button" className={`btn${state.danger ? ' adm-danger' : ''}`} onClick={onConfirm} disabled={busy}>
             {busy ? 'Working…' : state.yes}
           </button>
         </div>

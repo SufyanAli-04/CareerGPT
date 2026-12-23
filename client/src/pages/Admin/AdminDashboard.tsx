@@ -21,7 +21,7 @@ const SignupChart: React.FC<{ data: { label: string; count: number }[] }> = ({ d
   const bw = Math.min(34, slot * 0.58);
   const label = `Bar chart of new signups per week: ${data.map((d) => d.count).join(', ')}`;
   return (
-    <svg className="ad-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+    <svg className="adm-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
       <g fontFamily="Inter,sans-serif" fontSize="11" fill="#8a948f">
         {[0, 1, 2, 3, 4].map((i) => <text key={i} x={L - 10} y={y(i * step) + 4} textAnchor="end">{i * step}</text>)}
       </g>
@@ -46,18 +46,18 @@ const SignupChart: React.FC<{ data: { label: string; count: number }[] }> = ({ d
 
 const DashboardSkeleton: React.FC = () => (
   <div aria-busy="true" aria-label="Loading dashboard">
-    <div className="ad-stat-grid">
+    <div className="adm-stat-grid">
       {[0, 1, 2, 3].map((i) => (
-        <div className="card ad-stat" key={i}>
+        <div className="card adm-stat" key={i}>
           <div className="skel" style={{ height: 14, width: '55%' }} />
           <div className="skel" style={{ height: 36, width: '40%', margin: '14px 0 10px' }} />
           <div className="skel" style={{ height: 12, width: '80%' }} />
         </div>
       ))}
     </div>
-    <div className="ad-grid2">
-      <div className="card ad-panel"><div className="skel" style={{ height: 18, width: '34%' }} /><div className="skel" style={{ height: 190, marginTop: 20 }} /></div>
-      <div className="card ad-panel"><div className="skel" style={{ height: 18, width: '40%' }} /><div className="skel" style={{ height: 190, marginTop: 20 }} /></div>
+    <div className="adm-grid2">
+      <div className="card adm-panel"><div className="skel" style={{ height: 18, width: '34%' }} /><div className="skel" style={{ height: 190, marginTop: 20 }} /></div>
+      <div className="card adm-panel"><div className="skel" style={{ height: 18, width: '40%' }} /><div className="skel" style={{ height: 190, marginTop: 20 }} /></div>
     </div>
   </div>
 );
@@ -100,24 +100,24 @@ const AdminDashboard: React.FC = () => {
 
       {stats && (
         <>
-          <div className="ad-stat-grid">
-            <div className="card ad-stat"><div className="label"><AIcon name="users" />Total users</div><div className="value">{stats.totalUsers}</div><div className="hint">Registered accounts, all time</div></div>
-            <div className="card ad-stat"><div className="label"><AIcon name="activity" />Active users</div><div className="value">{stats.activeUsers}</div><div className="hint">Signed in during the last 30 days</div></div>
-            <div className="card ad-stat"><div className="label"><AIcon name="crown" />Premium subscribers</div><div className="value">{stats.premiumPlanUsers}</div><div className="hint">On the Premium plan right now ({stats.proUsers} on Pro)</div></div>
-            <div className="card ad-stat"><div className="label"><AIcon name="card" />Demo revenue</div><div className="value">${stats.demoRevenue}</div><div className="hint">Stripe test mode — no real charges are processed</div></div>
+          <div className="adm-stat-grid">
+            <div className="card adm-stat"><div className="label"><AIcon name="users" />Total users</div><div className="value">{stats.totalUsers}</div><div className="hint">Registered accounts, all time</div></div>
+            <div className="card adm-stat"><div className="label"><AIcon name="activity" />Active users</div><div className="value">{stats.activeUsers}</div><div className="hint">Signed in during the last 30 days</div></div>
+            <div className="card adm-stat"><div className="label"><AIcon name="crown" />Premium subscribers</div><div className="value">{stats.premiumPlanUsers}</div><div className="hint">On the Premium plan right now ({stats.proUsers} on Pro)</div></div>
+            <div className="card adm-stat"><div className="label"><AIcon name="card" />Demo revenue</div><div className="value">${stats.demoRevenue}</div><div className="hint">Stripe test mode — no real charges are processed</div></div>
           </div>
 
-          <div className="ad-grid2">
-            <div className="card ad-panel">
+          <div className="adm-grid2">
+            <div className="card adm-panel">
               <h2>New signups</h2>
               <p className="sub">Accounts created per week, last 8 weeks</p>
               <SignupChart data={stats.weeklySignups} />
             </div>
-            <div className="card ad-panel">
+            <div className="card adm-panel">
               <h2>Feature usage</h2>
               <p className="sub">Total uses across all users, all time</p>
               {stats.features.map((f) => (
-                <div className="ad-usage-row" key={f.name}>
+                <div className="adm-usage-row" key={f.name}>
                   <span>{f.name}</span>
                   <span className="track"><span className={`fill${AMBER_FEATURES.has(f.name) ? ' amber' : ''}`} style={{ width: `${Math.round((f.count / maxFeature) * 100)}%` }} /></span>
                   <span className="n">{f.count}</span>
@@ -126,23 +126,23 @@ const AdminDashboard: React.FC = () => {
             </div>
           </div>
 
-          <div className="ad-counter-grid">
-            <div className="card ad-counter"><div className="ic"><AIcon name="file" size={20} /></div><div><b>{stats.totalResumes}</b><span>Resume analyses</span></div></div>
-            <div className="card ad-counter"><div className="ic"><AIcon name="target" size={20} /></div><div><b>{stats.totalJobMatches}</b><span>Job matches</span></div></div>
-            <div className="card ad-counter"><div className="ic amber"><AIcon name="map" size={20} /></div><div><b>{stats.totalRoadmaps}</b><span>Roadmaps generated</span></div></div>
-            <div className="card ad-counter"><div className="ic"><AIcon name="mic" size={20} /></div><div><b>{stats.totalInterviews}</b><span>Mock interviews</span></div></div>
+          <div className="adm-counter-grid">
+            <div className="card adm-counter"><div className="ic"><AIcon name="file" size={20} /></div><div><b>{stats.totalResumes}</b><span>Resume analyses</span></div></div>
+            <div className="card adm-counter"><div className="ic"><AIcon name="target" size={20} /></div><div><b>{stats.totalJobMatches}</b><span>Job matches</span></div></div>
+            <div className="card adm-counter"><div className="ic amber"><AIcon name="map" size={20} /></div><div><b>{stats.totalRoadmaps}</b><span>Roadmaps generated</span></div></div>
+            <div className="card adm-counter"><div className="ic"><AIcon name="mic" size={20} /></div><div><b>{stats.totalInterviews}</b><span>Mock interviews</span></div></div>
           </div>
 
-          <div className="card ad-panel">
+          <div className="card adm-panel">
             <h2>Recent activity</h2>
             <p className="sub">Latest events across the platform</p>
             {events.length === 0 ? (
-              <p className="ad-quiet">Nothing has happened yet. New signups, analyses and bookings will show up here.</p>
+              <p className="adm-quiet">Nothing has happened yet. New signups, analyses and bookings will show up here.</p>
             ) : (
-              <ul className="ad-activity">
+              <ul className="adm-activity">
                 {events.slice(0, 6).map((e, i) => (
                   <li key={`${e.at}-${i}`}>
-                    <span className="ad-aic"><AIcon name={EVENT_ICON[e.type]} size={16} /></span>
+                    <span className="adm-aic"><AIcon name={EVENT_ICON[e.type]} size={16} /></span>
                     <p><b>{e.name}</b> {e.text}</p>
                     <time dateTime={e.at}>{timeAgo(e.at)}</time>
                   </li>

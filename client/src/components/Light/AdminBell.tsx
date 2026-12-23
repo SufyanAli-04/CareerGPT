@@ -44,31 +44,31 @@ const AdminBell: React.FC<{ events: ActivityEvent[] }> = ({ events }) => {
   };
 
   return (
-    <div className="ad-bell" ref={ref}>
-      <button type="button" className="ad-icon-btn" aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} aria-expanded={open}
+    <div className="adm-bell" ref={ref}>
+      <button type="button" className="adm-icon-btn" aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} aria-expanded={open}
         onClick={() => (open ? close() : setOpen(true))}>
         <AIcon name="bell" size={20} />
-        {unread > 0 && <span className="ad-dot" />}
+        {unread > 0 && <span className="adm-dot" />}
       </button>
       {open && (
-        <div className="ad-dropdown" role="menu" aria-label="Notifications">
+        <div className="adm-dropdown" role="menu" aria-label="Notifications">
           {items.length === 0 ? (
             <>
-              <div className="ad-dd-head"><b>Notifications</b></div>
-              <div className="ad-dd-empty">
-                <div className="ad-eic"><AIcon name="bell" size={24} /></div>
+              <div className="adm-dd-head"><b>Notifications</b></div>
+              <div className="adm-dd-empty">
+                <div className="adm-eic"><AIcon name="bell" size={24} /></div>
                 <b>You are all caught up</b>
                 <p>New signups, bookings, and plan changes will appear here.</p>
               </div>
             </>
           ) : (
             <>
-              <div className="ad-dd-head"><b>Notifications</b><button type="button" onClick={clearAll}>Clear all</button></div>
+              <div className="adm-dd-head"><b>Notifications</b><button type="button" onClick={clearAll}>Clear all</button></div>
               {items.map((n, i) => (
-                <div key={`${n.at}-${i}`} className={`ad-notif${+new Date(n.at) > seen ? ' unread' : ''}`}>
-                  <span className="ad-aic"><AIcon name={ICON[n.type] ?? 'bell'} size={16} /></span>
+                <div key={`${n.at}-${i}`} className={`adm-notif${+new Date(n.at) > seen ? ' unread' : ''}`}>
+                  <span className="adm-aic"><AIcon name={ICON[n.type] ?? 'bell'} size={16} /></span>
                   <div><p><b>{n.name}</b> {n.text}.</p><time>{timeAgo(n.at)}</time></div>
-                  {+new Date(n.at) > seen && <span className="ad-unread-dot" aria-label="Unread" />}
+                  {+new Date(n.at) > seen && <span className="adm-unread-dot" aria-label="Unread" />}
                 </div>
               ))}
             </>

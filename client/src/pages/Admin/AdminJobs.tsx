@@ -134,26 +134,26 @@ const AdminJobs: React.FC = () => {
   return (
     <div>
       <AdminHead title="Jobs" text="Job listings shown to users in Job Matcher. Drafts stay hidden until you publish them.">
-        {totals && <span className="ad-count-note"><b>{totals.all}</b> total jobs · <b>{totals.live}</b> live</span>}
+        {totals && <span className="adm-count-note"><b>{totals.all}</b> total jobs · <b>{totals.live}</b> live</span>}
         <button type="button" className="btn" onClick={() => openForm(null)}><AIcon name="plus" />Add job</button>
       </AdminHead>
 
-      <div className="ad-filters">
-        <div className="ad-search">
+      <div className="adm-filters">
+        <div className="adm-search">
           <AIcon name="search" />
-          <input className="ad-input" type="search" placeholder="Search title or company…" aria-label="Search jobs" value={search}
+          <input className="adm-input" type="search" placeholder="Search title or company…" aria-label="Search jobs" value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
-        <select className="ad-input" aria-label="Filter by category" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
+        <select className="adm-input" aria-label="Filter by category" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
           <option value="">All categories</option>
           {JOB_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
-        <select className="ad-input" aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
+        <select className="adm-input" aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
           <option value="">All statuses</option><option value="live">Live</option><option value="draft">Draft</option><option value="expired">Expired</option>
         </select>
       </div>
 
-      <div className="card ad-table-card" aria-busy={loading}>
+      <div className="card adm-table-card" aria-busy={loading}>
         {showSkeleton ? (
           <><TableSkeleton /><div style={{ padding: '0 16px 14px' }}><StillLoading /></div></>
         ) : error ? (
@@ -169,11 +169,11 @@ const AdminJobs: React.FC = () => {
           )
         ) : (
           <>
-            <table className="ad-tbl" aria-label="Jobs" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
+            <table className="adm-tbl" aria-label="Jobs" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
               <thead>
                 <tr>
-                  <th>Job</th><th>Location</th><th className="ad-col-md">Category</th><th>Salary</th><th className="ad-col-xl">Type</th>
-                  <th>Status</th><th className="ad-col-lg">Posted</th><th style={{ textAlign: 'right' }}>Actions</th>
+                  <th>Job</th><th>Location</th><th className="adm-col-md">Category</th><th>Salary</th><th className="adm-col-xl">Type</th>
+                  <th>Status</th><th className="adm-col-lg">Posted</th><th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -182,21 +182,21 @@ const AdminJobs: React.FC = () => {
                   return (
                     <tr key={j._id}>
                       <td className="cell-main">
-                        <div className="ad-cell-user">
-                          <span className="ad-avatar">{initials(j.company)}</span>
+                        <div className="adm-cell-user">
+                          <span className="adm-avatar">{initials(j.company)}</span>
                           <span><b>{j.title}</b><small>{j.company}</small></span>
                         </div>
                       </td>
-                      <td data-label="Location" className="ad-muted">{j.location}</td>
-                      <td data-label="Category" className="ad-col-md"><Pill tone="grey">{j.category}</Pill></td>
-                      <td data-label="Salary" className="ad-nowrap">{j.salaryLabel || '—'}</td>
-                      <td data-label="Type" className="ad-nowrap ad-muted ad-col-xl">{j.jobType || '—'}</td>
+                      <td data-label="Location" className="adm-muted">{j.location}</td>
+                      <td data-label="Category" className="adm-col-md"><Pill tone="grey">{j.category}</Pill></td>
+                      <td data-label="Salary" className="adm-nowrap">{j.salaryLabel || '—'}</td>
+                      <td data-label="Type" className="adm-nowrap adm-muted adm-col-xl">{j.jobType || '—'}</td>
                       <td data-label="Status"><Pill tone={STATUS_TONE[st]} dot>{STATUS_LABEL[st]}</Pill></td>
-                      <td data-label="Posted" className="ad-nowrap ad-muted ad-col-lg">{formatDay(j.createdAt)}</td>
+                      <td data-label="Posted" className="adm-nowrap adm-muted adm-col-lg">{formatDay(j.createdAt)}</td>
                       <td data-label="Actions">
-                        <div className="ad-row-actions">
-                          <button type="button" className="ad-act" onClick={() => openForm(j)} title={`Edit ${j.title}`}><AIcon name="pencil" size={15} />Edit</button>
-                          <button type="button" className="ad-act danger" onClick={() => remove(j)} title={`Delete ${j.title}`}><AIcon name="trash" size={15} />Delete</button>
+                        <div className="adm-row-actions">
+                          <button type="button" className="adm-act" onClick={() => openForm(j)} title={`Edit ${j.title}`}><AIcon name="pencil" size={15} />Edit</button>
+                          <button type="button" className="adm-act danger" onClick={() => remove(j)} title={`Delete ${j.title}`}><AIcon name="trash" size={15} />Delete</button>
                         </div>
                       </td>
                     </tr>
@@ -209,37 +209,37 @@ const AdminJobs: React.FC = () => {
         )}
       </div>
 
-      <Modal open={formOpen} onClose={closeForm} labelledBy="ad-job-title" wide>
-        <ModalHead id="ad-job-title" title={editing ? 'Edit job' : 'Add job'} text="Listings appear in Job Matcher once published. Drafts stay hidden from users." onClose={closeForm} />
+      <Modal open={formOpen} onClose={closeForm} labelledBy="adm-job-title" wide>
+        <ModalHead id="adm-job-title" title={editing ? 'Edit job' : 'Add job'} text="Listings appear in Job Matcher once published. Drafts stay hidden from users." onClose={closeForm} />
         <form onSubmit={submit} noValidate>
-          <div className="ad-modal-body">
-            <div className="ad-form-grid">
-              <div className="ad-field"><label htmlFor="jf-title">Job title</label><input className="ad-input" id="jf-title" value={form.title} onChange={set('title')} placeholder="e.g. Frontend Developer (React)" autoFocus /></div>
-              <div className="ad-field"><label htmlFor="jf-company">Company</label><input className="ad-input" id="jf-company" value={form.company} onChange={set('company')} placeholder="e.g. TechNova Labs" /></div>
-              <div className="ad-field"><label htmlFor="jf-location">Location</label><input className="ad-input" id="jf-location" value={form.location} onChange={set('location')} placeholder="e.g. Remote, or Lahore, Pakistan" /></div>
-              <div className="ad-field"><label htmlFor="jf-category">Category</label>
-                <select className="ad-input" id="jf-category" value={form.category} onChange={set('category')}>{JOB_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></div>
-              <div className="ad-field"><label htmlFor="jf-type">Job type</label>
-                <select className="ad-input" id="jf-type" value={form.jobType} onChange={set('jobType')}>{JOB_TYPES.map((c) => <option key={c}>{c}</option>)}</select></div>
-              <div className="ad-field"><label htmlFor="jf-exp">Experience level</label>
-                <select className="ad-input" id="jf-exp" value={form.experienceLevel} onChange={set('experienceLevel')}>{EXPERIENCE_LEVELS.map((c) => <option key={c}>{c}</option>)}</select></div>
-              <div className="ad-field"><label htmlFor="jf-salmin">Salary minimum</label><input className="ad-input" id="jf-salmin" type="number" min="0" step="1000" value={form.salaryMin} onChange={set('salaryMin')} placeholder="e.g. 90000" /></div>
-              <div className="ad-field"><label htmlFor="jf-salmax">Salary maximum</label><input className="ad-input" id="jf-salmax" type="number" min="0" step="1000" value={form.salaryMax} onChange={set('salaryMax')} placeholder="e.g. 120000" /></div>
-              <div className="ad-field"><label htmlFor="jf-currency">Currency</label>
-                <select className="ad-input" id="jf-currency" value={form.currency} onChange={set('currency')}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></div>
-              <div className="ad-field"><label htmlFor="jf-status">Status</label>
-                <select className="ad-input" id="jf-status" value={form.status} onChange={set('status')}><option value="live">Live</option><option value="draft">Draft</option></select>
+          <div className="adm-modal-body">
+            <div className="adm-form-grid">
+              <div className="adm-field"><label htmlFor="jf-title">Job title</label><input className="adm-input" id="jf-title" value={form.title} onChange={set('title')} placeholder="e.g. Frontend Developer (React)" autoFocus /></div>
+              <div className="adm-field"><label htmlFor="jf-company">Company</label><input className="adm-input" id="jf-company" value={form.company} onChange={set('company')} placeholder="e.g. TechNova Labs" /></div>
+              <div className="adm-field"><label htmlFor="jf-location">Location</label><input className="adm-input" id="jf-location" value={form.location} onChange={set('location')} placeholder="e.g. Remote, or Lahore, Pakistan" /></div>
+              <div className="adm-field"><label htmlFor="jf-category">Category</label>
+                <select className="adm-input" id="jf-category" value={form.category} onChange={set('category')}>{JOB_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></div>
+              <div className="adm-field"><label htmlFor="jf-type">Job type</label>
+                <select className="adm-input" id="jf-type" value={form.jobType} onChange={set('jobType')}>{JOB_TYPES.map((c) => <option key={c}>{c}</option>)}</select></div>
+              <div className="adm-field"><label htmlFor="jf-exp">Experience level</label>
+                <select className="adm-input" id="jf-exp" value={form.experienceLevel} onChange={set('experienceLevel')}>{EXPERIENCE_LEVELS.map((c) => <option key={c}>{c}</option>)}</select></div>
+              <div className="adm-field"><label htmlFor="jf-salmin">Salary minimum</label><input className="adm-input" id="jf-salmin" type="number" min="0" step="1000" value={form.salaryMin} onChange={set('salaryMin')} placeholder="e.g. 90000" /></div>
+              <div className="adm-field"><label htmlFor="jf-salmax">Salary maximum</label><input className="adm-input" id="jf-salmax" type="number" min="0" step="1000" value={form.salaryMax} onChange={set('salaryMax')} placeholder="e.g. 120000" /></div>
+              <div className="adm-field"><label htmlFor="jf-currency">Currency</label>
+                <select className="adm-input" id="jf-currency" value={form.currency} onChange={set('currency')}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></div>
+              <div className="adm-field"><label htmlFor="jf-status">Status</label>
+                <select className="adm-input" id="jf-status" value={form.status} onChange={set('status')}><option value="live">Live</option><option value="draft">Draft</option></select>
                 <span className="hint">Choose Draft to save without showing it to users.</span></div>
-              <div className="ad-field full"><label htmlFor="jf-skills">Skills</label><input className="ad-input" id="jf-skills" value={form.skills} onChange={set('skills')} placeholder="e.g. React, TypeScript, REST APIs" />
+              <div className="adm-field full"><label htmlFor="jf-skills">Skills</label><input className="adm-input" id="jf-skills" value={form.skills} onChange={set('skills')} placeholder="e.g. React, TypeScript, REST APIs" />
                 <span className="hint">Comma separated. Job Matcher uses these to match candidates.</span></div>
-              <div className="ad-field"><label htmlFor="jf-url">Apply URL</label><input className="ad-input" id="jf-url" type="url" value={form.applyUrl} onChange={set('applyUrl')} placeholder="https://company.com/careers/role" /></div>
-              <div className="ad-field"><label htmlFor="jf-deadline">Application deadline</label><input className="ad-input" id="jf-deadline" type="date" value={form.deadline} onChange={set('deadline')} /></div>
-              <div className="ad-field full"><label htmlFor="jf-desc">Description</label>
-                <textarea className="ad-input" id="jf-desc" value={form.description} onChange={set('description')} placeholder="What the role involves, what you are looking for, and how to apply…" /></div>
+              <div className="adm-field"><label htmlFor="jf-url">Apply URL</label><input className="adm-input" id="jf-url" type="url" value={form.applyUrl} onChange={set('applyUrl')} placeholder="https://company.com/careers/role" /></div>
+              <div className="adm-field"><label htmlFor="jf-deadline">Application deadline</label><input className="adm-input" id="jf-deadline" type="date" value={form.deadline} onChange={set('deadline')} /></div>
+              <div className="adm-field full"><label htmlFor="jf-desc">Description</label>
+                <textarea className="adm-input" id="jf-desc" value={form.description} onChange={set('description')} placeholder="What the role involves, what you are looking for, and how to apply…" /></div>
             </div>
-            {formError && <p className="ad-form-err" role="alert">{formError}</p>}
+            {formError && <p className="adm-form-err" role="alert">{formError}</p>}
           </div>
-          <div className="ad-modal-foot">
+          <div className="adm-modal-foot">
             <button type="button" className="btn ghost" onClick={closeForm} disabled={saving}>Cancel</button>
             <button type="submit" className="btn" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : form.status === 'live' ? 'Publish job' : 'Save draft'}</button>
           </div>

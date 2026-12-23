@@ -91,30 +91,30 @@ const AdminUsers: React.FC = () => {
   return (
     <div>
       <AdminHead title="Users" text="Everyone with a CareerGPT account. Suspend or delete accounts from here — the admin account is protected.">
-        {overall !== null && <span className="ad-count-note"><b>{overall}</b> total users</span>}
+        {overall !== null && <span className="adm-count-note"><b>{overall}</b> total users</span>}
       </AdminHead>
 
-      <div className="ad-filters">
-        <div className="ad-search">
+      <div className="adm-filters">
+        <div className="adm-search">
           <AIcon name="search" />
-          <input className="ad-input" type="search" placeholder="Search by name or email…" aria-label="Search users" value={search}
+          <input className="adm-input" type="search" placeholder="Search by name or email…" aria-label="Search users" value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
-        <select className="ad-input" aria-label="Filter by role" value={role} onChange={onFilter(setRole)}>
+        <select className="adm-input" aria-label="Filter by role" value={role} onChange={onFilter(setRole)}>
           <option value="">All roles</option><option value="Admin">Admin</option><option value="User">User</option><option value="Guest">Guest</option>
         </select>
-        <select className="ad-input" aria-label="Filter by status" value={status} onChange={onFilter(setStatus)}>
+        <select className="adm-input" aria-label="Filter by status" value={status} onChange={onFilter(setStatus)}>
           <option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option>
         </select>
-        <select className="ad-input" aria-label="Filter by plan" value={plan} onChange={onFilter(setPlan)}>
+        <select className="adm-input" aria-label="Filter by plan" value={plan} onChange={onFilter(setPlan)}>
           <option value="">All plans</option><option value="free">Free</option><option value="pro">Pro</option><option value="premium">Premium</option>
         </select>
-        <select className="ad-input" aria-label="Sort users" value={sort} onChange={onFilter(setSort)}>
+        <select className="adm-input" aria-label="Sort users" value={sort} onChange={onFilter(setSort)}>
           <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Name A–Z</option>
         </select>
       </div>
 
-      <div className="card ad-table-card" aria-busy={loading}>
+      <div className="card adm-table-card" aria-busy={loading}>
         {showSkeleton ? (
           <><TableSkeleton /><div style={{ padding: '0 16px 14px' }}><StillLoading /></div></>
         ) : error ? (
@@ -125,9 +125,9 @@ const AdminUsers: React.FC = () => {
             action={filtersOn ? <button type="button" className="btn ghost" onClick={resetFilters}>Clear search and filters</button> : undefined} />
         ) : (
           <>
-            <table className="ad-tbl" aria-label="Users" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
+            <table className="adm-tbl" aria-label="Users" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
               <thead>
-                <tr><th>User</th><th>Role</th><th>Plan</th><th>Status</th><th className="ad-col-md">Joined</th><th style={{ textAlign: 'right' }}>Actions</th></tr>
+                <tr><th>User</th><th>Role</th><th>Plan</th><th>Status</th><th className="adm-col-md">Joined</th><th style={{ textAlign: 'right' }}>Actions</th></tr>
               </thead>
               <tbody>
                 {users.map((u) => {
@@ -135,27 +135,27 @@ const AdminUsers: React.FC = () => {
                   return (
                     <tr key={u._id}>
                       <td className="cell-main">
-                        <div className="ad-cell-user">
-                          <span className={`ad-avatar${isAdmin ? ' amber' : ''}`}>{initials(u.name)}</span>
+                        <div className="adm-cell-user">
+                          <span className={`adm-avatar${isAdmin ? ' amber' : ''}`}>{initials(u.name)}</span>
                           <span><b>{u.name}</b><small>{u.email}</small></span>
                         </div>
                       </td>
                       <td data-label="Role"><Pill tone={isAdmin ? 'amber' : 'grey'}>{u.userRole}</Pill></td>
                       <td data-label="Plan"><PlanPill plan={u.plan} /></td>
                       <td data-label="Status"><Pill tone={u.suspended ? 'red' : 'green'} dot>{u.suspended ? 'Suspended' : 'Active'}</Pill></td>
-                      <td data-label="Joined" className="ad-nowrap ad-muted ad-col-md">{formatDay(u.createdAt)}</td>
+                      <td data-label="Joined" className="adm-nowrap adm-muted adm-col-md">{formatDay(u.createdAt)}</td>
                       <td data-label="Actions">
-                        <div className="ad-row-actions">
+                        <div className="adm-row-actions">
                           {isAdmin ? (
-                            <span className="ad-protected" title="The admin account cannot be suspended or deleted"><AIcon name="lock" size={15} />Protected</span>
+                            <span className="adm-protected" title="The admin account cannot be suspended or deleted"><AIcon name="lock" size={15} />Protected</span>
                           ) : (
                             <>
                               {u.suspended ? (
-                                <button type="button" className="ad-act teal" onClick={() => activate(u)} disabled={busy} title={`Reactivate ${u.name}`}><AIcon name="check" size={15} />Activate</button>
+                                <button type="button" className="adm-act teal" onClick={() => activate(u)} disabled={busy} title={`Reactivate ${u.name}`}><AIcon name="check" size={15} />Activate</button>
                               ) : (
-                                <button type="button" className="ad-act" onClick={() => suspend(u)} title={`Suspend ${u.name} — they will not be able to sign in`}><AIcon name="ban" size={15} />Suspend</button>
+                                <button type="button" className="adm-act" onClick={() => suspend(u)} title={`Suspend ${u.name} — they will not be able to sign in`}><AIcon name="ban" size={15} />Suspend</button>
                               )}
-                              <button type="button" className="ad-act danger" onClick={() => remove(u)} title={`Delete ${u.name} permanently`}><AIcon name="trash" size={15} />Delete</button>
+                              <button type="button" className="adm-act danger" onClick={() => remove(u)} title={`Delete ${u.name} permanently`}><AIcon name="trash" size={15} />Delete</button>
                             </>
                           )}
                         </div>
