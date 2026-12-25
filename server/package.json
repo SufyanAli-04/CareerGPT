@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "nodemon --watch src --ext ts --exec ts-node src/index.ts",
     "build": "tsc",
-    "test:unit": "ts-node ./tests/run-tests.ts",
+    "test:unit": "node --require ./tests/helpers/register.js --test \"tests/unit/*.test.ts\"",
+    "test": "node --require ./tests/helpers/register.js --test --test-concurrency=1 \"tests/unit/*.test.ts\" \"tests/integration/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "backup": "ts-node src/scripts/backup.ts",
+    "restore": "ts-node src/scripts/backup.ts --restore",
     "encrypt-data": "ts-node src/scripts/encryptExistingData.ts",
     "start": "node dist/index.js"
   },
@@ -34,6 +38,7 @@
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
+    "@sentry/node": "^11.29.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",

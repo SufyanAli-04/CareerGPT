@@ -24,3 +24,7 @@ debug.log
 .DS_Store
 .vscode/
 .idea/
+
+# Database backups (contain password hashes and personal data: never commit)
+backups/
+server/backups/

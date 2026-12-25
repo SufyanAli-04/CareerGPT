@@ -19,10 +19,14 @@ import { stripeWebhook } from './controllers/stripeController';
 import adminRoutes from './routes/adminRoutes';
 import bookingRoutes from './routes/bookingRoutes';
 import { securityHeaders } from './middleware/securityHeaders';
+import { initMonitoring, requestMonitor } from './services/monitoring';
+
+initMonitoring(); // optional; does nothing unless SENTRY_DSN is set
 
 const app = express();
 app.set('env', env.IS_PRODUCTION ? 'production' : 'development'); // Express itself prints stack traces whenever its own env is not "production"
-app.use(securityHeaders); // first, so every response (errors and 404s included) carries the headers
+app.use(requestMonitor); // remembers the route for error reports and logs every 5xx
+app.use(securityHeaders); // first after that, so every response (errors and 404s included) carries the headers
 
 // Ensure DB connection middleware for serverless
 app.use(async (req, res, next) => {
@@ -124,7 +128,8 @@ app.use((_req, res) => {
 app.use(errorHandler);
 
 // ─── Start Server ─────────────────────────────────────────────────────────────
-if (!process.env.VERCEL) {
+// Listen only when this file is run directly (npm run dev / npm start). On Vercel the app is imported, and tests import it too.
+if (!process.env.VERCEL && require.main === module) {
   app.listen(env.PORT, () => {
     console.log(`🚀 Server running on http://localhost:${env.PORT} in ${env.NODE_ENV} mode`);
   });

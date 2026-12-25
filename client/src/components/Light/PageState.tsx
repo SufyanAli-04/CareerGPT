@@ -1,3 +1,4 @@
+import { reportError } from '../../monitoring';
 import React, { useEffect, useState } from 'react';
 import '../../styles/inner.css';
 
@@ -103,7 +104,7 @@ export const ErrorState: React.FC<{ title?: string; text?: string; onRetry?: () 
 export class RouteErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(err: unknown) { console.error('Page crashed:', err); }
+  componentDidCatch(err: unknown) { console.error('Page crashed:', err); reportError(err); }
   render() {
     if (this.state.failed) {
       return <ErrorState title="This page hit a problem" text="It may be a temporary glitch loading the page. Retry, and if it keeps happening, go back to the dashboard." onRetry={() => window.location.reload()} />;
