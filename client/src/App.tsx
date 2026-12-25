@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -11,16 +11,16 @@ import { protectedRouteConfig, appLayoutRouteConfig } from './routes/protectedRo
 import AppLayout from './components/Light/AppLayout';
 import ScrollToTop from './components/Common/ScrollToTop';
 import PageLoader from './components/Common/PageLoader';
+import UpgradeModal from './components/Light/UpgradeModal';
 
 // Import general public pages
-import PrivacyPolicy from './pages/PrivacyPolicy';
-import TermsOfService from './pages/TermsOfService';
-import CookiePolicy from './pages/CookiePolicy';
-import HelpCenter from './pages/HelpCenter';
-import BookSession from './pages/BookSession';
-import Pricing from './pages/Pricing';
-import NotFound from './pages/NotFound';
-import UpgradeModal from './components/Light/UpgradeModal';
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const TermsOfService = lazy(() => import('./pages/TermsOfService'));
+const CookiePolicy = lazy(() => import('./pages/CookiePolicy'));
+const HelpCenter = lazy(() => import('./pages/HelpCenter'));
+const BookSession = lazy(() => import('./pages/BookSession'));
+const Pricing = lazy(() => import('./pages/Pricing'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 // ─── App Routes ───────────────────────────────────────────────────────────────
 const AppRoutes: React.FC = () => {

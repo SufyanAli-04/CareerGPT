@@ -1,12 +1,12 @@
 import type { RouteConfigItem } from './routeTypes';
 
 import { lazy } from 'react';
-import MainLayout from '../components/Layout/MainLayout';
-import Dashboard from '../pages/Dashboard';
 import AdminOnly from './AdminOnly';
 
-// Everything except the dashboard (the landing spot after login) is split into its own chunk.
+// Every page is its own chunk, so the first download holds only the app shell. The dashboard pulls in the charts library,
+// which is the heaviest part of the app, so it must not be in the first download.
 const loaders = {
+  dashboard: () => import('../pages/Dashboard'),
   resume: () => import('../pages/Resume'),
   jobs: () => import('../pages/Jobs'),
   chatbot: () => import('../pages/Chatbot'),
@@ -19,6 +19,8 @@ const loaders = {
 /** Fetch every tool page's code in the background (called once, when the app shell is idle). */
 export const preloadAppPages = () => { Object.values(loaders).forEach((load) => { void load(); }); };
 
+const MainLayout = lazy(() => import('../components/Layout/MainLayout')); // only the How it works page uses it
+const Dashboard = lazy(loaders.dashboard);
 const Resume = lazy(loaders.resume);
 const Jobs = lazy(loaders.jobs);
 const Chatbot = lazy(loaders.chatbot);

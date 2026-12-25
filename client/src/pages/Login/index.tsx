@@ -1,14 +1,20 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLightPage } from '../../hooks/useLightPage';
 import { AuthShell, Banner, PasswordInput, SampleReport } from '../../components/Light';
 import '../../styles/theme.css';
+import { preloadDashboard } from '../../routes/preload';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const Login: React.FC = () => {
   useLightPage();
+  useEffect(() => {
+    const idle = (window as any).requestIdleCallback as undefined | ((cb: () => void) => number);
+    const t = idle ? idle(preloadDashboard) : window.setTimeout(preloadDashboard, 800);
+    return () => { if (!idle) window.clearTimeout(t); };
+  }, []);
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();

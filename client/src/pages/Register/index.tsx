@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLightPage } from '../../hooks/useLightPage';
 import { AuthShell, Banner, PasswordInput, SampleReport } from '../../components/Light';
 import '../../styles/theme.css';
+import { preloadDashboard } from '../../routes/preload';
 
 type Errors = Partial<Record<'name' | 'email' | 'password' | 'confirm' | 'terms', string>>;
 
@@ -21,6 +22,11 @@ const STRENGTH_HINT = ['Use 8+ characters with a mix of letters and numbers.', '
 
 const Register: React.FC = () => {
   useLightPage();
+  useEffect(() => {
+    const idle = (window as any).requestIdleCallback as undefined | ((cb: () => void) => number);
+    const t = idle ? idle(preloadDashboard) : window.setTimeout(preloadDashboard, 800);
+    return () => { if (!idle) window.clearTimeout(t); };
+  }, []);
   const { register, guestLogin } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });

@@ -1,10 +1,12 @@
+import { lazy } from 'react';
 import { Navigate } from 'react-router-dom';
 import type { RouteConfigItem } from './routeTypes';
 
-import Login from '../pages/Login';
-import Register from '../pages/Register';
-import ForgotPassword from '../pages/ForgotPassword';
-import ResetPassword from '../pages/ResetPassword';
+// Split per page: a visitor only downloads the page they open (the landing page stays in the main download).
+const Login = lazy(() => import('../pages/Login'));
+const Register = lazy(() => import('../pages/Register'));
+const ForgotPassword = lazy(() => import('../pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('../pages/ResetPassword'));
 
 export const publicRouteConfig: RouteConfigItem[] = [
   { path: '/login', element: <Login /> },
