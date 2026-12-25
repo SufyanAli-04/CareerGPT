@@ -34,7 +34,7 @@
     "@types/pdf-parse": "^1.1.5",
     "nodemon": "^3.1.14",
     "ts-node": "^10.9.2",
-    "typescript": "^6.0.3"
+    "typescript": "^7.1.2"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
