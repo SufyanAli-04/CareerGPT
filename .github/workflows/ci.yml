@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
   schedule:
     - cron: '0 6 * * 1' # every Monday: catches newly published vulnerabilities even when nobody pushed
